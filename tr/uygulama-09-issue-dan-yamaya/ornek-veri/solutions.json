@@ -1,0 +1,82 @@
+[
+  {
+    "issue": 1,
+    "difficulty": "kolay",
+    "file": "library/fines.py",
+    "old": "    return diff + 1",
+    "new": "    return diff",
+    "reason": "Son teslim günü gecikmeye dahil edilmemeli."
+  },
+  {
+    "issue": 2,
+    "difficulty": "orta",
+    "file": "library/dates.py",
+    "old": "        return day + timedelta(days=1)",
+    "new": "        return day + timedelta(days=7 - day.weekday())",
+    "reason": "Cumartesi iki, pazar bir gün ileri kaymalı."
+  },
+  {
+    "issue": 3,
+    "difficulty": "kolay",
+    "file": "library/fines.py",
+    "old": "    return max(days * DAILY_FINE, FINE_CAP)",
+    "new": "    return min(days * DAILY_FINE, FINE_CAP)",
+    "reason": "Tavan, cezanın alt değil üst sınırıdır."
+  },
+  {
+    "issue": 4,
+    "difficulty": "orta",
+    "file": "library/stock.py",
+    "old": "    \"\"\"Raftaki sayıyı bir artırır.\"\"\"\n    book.on_shelf += 1",
+    "new": "    \"\"\"Raftaki sayıyı bir artırır.\"\"\"\n    if book.on_shelf >= book.total:\n        raise StockError(f\"Hepsi rafta: {book.title}\")\n    book.on_shelf += 1",
+    "reason": "Raftaki sayı toplam sayıyı aşmamalı."
+  },
+  {
+    "issue": 5,
+    "difficulty": "kolay",
+    "file": "library/loans.py",
+    "old": "        if len(active) > BOOK_LIMIT:",
+    "new": "        if len(active) >= BOOK_LIMIT:",
+    "reason": "Sınıra ulaşan üyeye yeni kitap verilmemeli."
+  },
+  {
+    "issue": 6,
+    "difficulty": "orta",
+    "file": "library/loans.py",
+    "old": "        loan.due_on = due_date(loan.due_on, EXTENSION_DAYS)",
+    "new": "        loan.due_on = due_date(loan.due_on, EXTENSION_DAYS)\n        loan.extensions += 1",
+    "reason": "Uzatma sayısı artmadığı için sınır hiç dolmuyor."
+  },
+  {
+    "issue": 7,
+    "difficulty": "zor",
+    "file": "library/search.py",
+    "old": "    return text.strip().lower()",
+    "new": "    text = text.replace(\"İ\", \"i\").replace(\"I\", \"ı\")\n    return text.strip().lower()",
+    "reason": "lower() Türkçe I/ı ve İ/i eşleşmesini bilmez."
+  },
+  {
+    "issue": 8,
+    "difficulty": "kolay",
+    "file": "library/reports.py",
+    "old": "        1 for loan in loans if loan.borrowed_on.month == month",
+    "new": "        1\n        for loan in loans\n        if loan.borrowed_on.year == year\n        and loan.borrowed_on.month == month",
+    "reason": "Rapor yalnızca ayı değil yılı da karşılaştırmalı."
+  },
+  {
+    "issue": 9,
+    "difficulty": "zor",
+    "file": "library/members.py",
+    "old": "    return Member(member_id, name.strip(), interests)",
+    "new": "    return Member(member_id, name.strip(), list(interests))",
+    "reason": "Varsayılan liste bütün üyeler arasında paylaşılıyor."
+  },
+  {
+    "issue": 10,
+    "difficulty": "kolay",
+    "file": "library/reservations.py",
+    "old": "        return queue.pop()",
+    "new": "        return queue.pop(0)",
+    "reason": "Sıranın sonundaki değil başındaki üye çıkarılmalı."
+  }
+]

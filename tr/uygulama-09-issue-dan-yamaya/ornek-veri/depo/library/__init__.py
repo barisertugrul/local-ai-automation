@@ -1,0 +1,1 @@
+"""Kütüphane ödünç takip uygulaması."""
