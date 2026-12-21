@@ -43,6 +43,8 @@ def summarize(records: list[dict]) -> list[dict]:
             "attempts": len(items) / len(issues),
             "seconds": sum(seconds) / len(seconds),
             "load": items[0]["load_seconds"],
+            "model_gb": _max(items, "model_gb"),
+            "free_gb": _min(items, "free_gb_after"),
         })
     return rows
 
@@ -52,8 +54,8 @@ def to_markdown(rows: list[dict], title: str) -> str:
         f"### {title}",
         "",
         "| Model | Çözülen | Ort. deneme | Issue başına süre"
-        " | İlk yükleme |",
-        "| --- | --- | --- | --- | --- |",
+        " | İlk yükleme | Model belleği | En az boş bellek |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for row in rows:
         solved = (
@@ -67,9 +69,28 @@ def to_markdown(rows: list[dict], title: str) -> str:
         lines.append(
             f"| {row['model']} | {solved} "
             f"| {row['attempts']:.1f} "
-            f"| {row['seconds']:.1f} sn | {load} |"
+            f"| {row['seconds']:.1f} sn | {load} "
+            f"| {_gb(row['model_gb'])} | {_gb(row['free_gb'])} |"
         )
     return "\n".join(lines) + "\n"
+
+
+def _values(items: list[dict], key: str) -> list[float]:
+    return [r[key] for r in items if r.get(key) is not None]
+
+
+def _max(items: list[dict], key: str) -> float | None:
+    values = _values(items, key)
+    return max(values) if values else None
+
+
+def _min(items: list[dict], key: str) -> float | None:
+    values = _values(items, key)
+    return min(values) if values else None
+
+
+def _gb(value: float | None) -> str:
+    return "-" if value is None else f"{value:.1f} GB"
 
 
 def main() -> int:

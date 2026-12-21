@@ -17,6 +17,7 @@ from pathlib import Path
 
 import httpx
 
+from patcher.memory import available_gb, model_memory_gb
 from patcher.model import (
     ModelError,
     SchemaError,
@@ -54,6 +55,9 @@ class Attempt:
     diff: str = ""
     model_seconds: float = 0.0
     test_seconds: float | None = None
+    free_gb_before: float | None = None
+    free_gb_after: float | None = None
+    model_gb: float | None = None
 
 
 @dataclass
@@ -147,13 +151,18 @@ def run_issue(
 
     for number in range(1, settings.max_attempts + 1):
         prompt_chars = sum(len(m["content"]) for m in messages)
+        free_before = available_gb()
         started = time.monotonic()
         reply = None
         try:
             reply = chat(client, settings, messages)
         except ModelError as error:
             attempt = Attempt(number, MODEL_ERROR, str(error))
-        else:
+        model_seconds = round(time.monotonic() - started, 3)
+        if reply is not None:
+            # Model hâlâ bellekteyken ölçülür.
+            free_after = available_gb()
+            model_gb = model_memory_gb(client, settings.model)
             messages.append(
                 {"role": "assistant", "content": reply.content}
             )
@@ -161,10 +170,10 @@ def run_issue(
                 repo, reply.content, issue, runner
             )
             attempt.number = number
-        attempt.model_seconds = round(
-            time.monotonic() - started
-            - (attempt.test_seconds or 0), 3
-        )
+            attempt.free_gb_after = free_after
+            attempt.model_gb = model_gb
+        attempt.free_gb_before = free_before
+        attempt.model_seconds = model_seconds
         result.attempts.append(attempt)
         if log:
             log.write(_record(
@@ -198,6 +207,9 @@ def _record(
         "load_seconds": reply and reply.load_seconds,
         "model_seconds": attempt.model_seconds,
         "test_seconds": attempt.test_seconds,
+        "free_gb_before": attempt.free_gb_before,
+        "free_gb_after": attempt.free_gb_after,
+        "model_gb": attempt.model_gb,
         "proposal": (
             dataclasses.asdict(proposal) if proposal else None
         ),
@@ -266,6 +278,10 @@ def _describe(attempt: Attempt) -> str:
     times = f"model {attempt.model_seconds:.1f} sn"
     if attempt.test_seconds is not None:
         times += f", test {attempt.test_seconds:.1f} sn"
+    if attempt.model_gb is not None:
+        times += f", model belleği {attempt.model_gb:.1f} GB"
+    if attempt.free_gb_after is not None:
+        times += f", boş bellek {attempt.free_gb_after:.1f} GB"
     line = f"Deneme {attempt.number}: {attempt.outcome} ({times})"
     if attempt.detail and attempt.outcome != TESTS_FAILED:
         line += "\n  " + attempt.detail.splitlines()[0]

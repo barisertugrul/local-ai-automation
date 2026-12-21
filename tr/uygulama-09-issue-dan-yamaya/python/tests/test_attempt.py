@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 import httpx
@@ -55,6 +56,10 @@ class FakeOllama:
         self.requests = []
 
     def __call__(self, request):
+        if request.url.path == "/api/ps":
+            return httpx.Response(200, json={"models": [
+                {"name": SETTINGS.model, "size": 2 * 1024**3}
+            ]})
         self.requests.append(json.loads(request.content))
         content = self.replies.pop(0)
         if not isinstance(content, str):
@@ -97,6 +102,10 @@ def test_second_attempt_fixes_the_issue(tmp_path):
     assert records[1]["outcome"] == "tests_passed"
     assert records[1]["prompt_tokens"] == 900
     assert records[1]["proposal"]["file"] == "library/fines.py"
+    assert records[1]["model_gb"] == 2.0
+    if sys.platform in ("win32", "linux"):
+        assert records[1]["free_gb_before"] > 0
+        assert records[1]["free_gb_after"] > 0
 
 
 def test_test_files_are_refused():

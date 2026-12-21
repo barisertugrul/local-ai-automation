@@ -11,6 +11,8 @@ def record(issue, attempt, outcome, load=None):
         "model_seconds": 10.0,
         "test_seconds": 2.0,
         "load_seconds": load,
+        "model_gb": 2.5,
+        "free_gb_after": 4.0 - attempt,
     }
 
 
@@ -29,7 +31,12 @@ def test_summary_counts_solved_issues_and_attempts():
     assert row["seconds"] == 30.0
     assert row["load"] == 4.0
     table = to_markdown([row], "Linux")
-    assert "| sahte:1b | 1/2 | 2.5 | 30.0 sn | 4.0 sn |" in table
+    assert row["model_gb"] == 2.5
+    assert row["free_gb"] == 1.0
+    assert (
+        "| sahte:1b | 1/2 | 2.5 | 30.0 sn | 4.0 sn "
+        "| 2.5 GB | 1.0 GB |"
+    ) in table
 
 
 def test_response_only_runs_have_no_solved_count():
