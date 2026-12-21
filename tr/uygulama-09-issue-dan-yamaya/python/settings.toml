@@ -1,0 +1,22 @@
+# Yama döngüsünün ayarları.
+# PATCHER_MODEL ve PATCHER_OLLAMA_URL ortam değişkenleri,
+# model ve ollama_url değerlerinin yerine geçer.
+
+model = "qwen3.5:2b"
+ollama_url = "http://localhost:11434"
+
+# Modelin bağlam penceresi (token)
+num_ctx = 8192
+# Aynı istem, aynı yanıtı versin
+temperature = 0
+seed = 42
+# Tek bir model yanıtı için en uzun bekleme (saniye)
+timeout_seconds = 600
+
+# İlk deneme + 2 yeniden deneme
+max_attempts = 3
+
+# Modele tamamı verilecek en çok dosya sayısı
+context_files = 2
+# Dosyaların toplam karakter sınırı
+context_chars = 12000

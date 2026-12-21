@@ -1,0 +1,50 @@
+"""Ayarları settings.toml dosyasından okur.
+
+Model adı ve Ollama adresi ortam değişkeniyle değiştirilebilir.
+GitHub Actions'ta farklı modeller bu yolla denenir.
+"""
+
+import os
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+SETTINGS_FILE = (
+    Path(__file__).resolve().parent.parent / "settings.toml"
+)
+ENV_MODEL = "PATCHER_MODEL"
+ENV_OLLAMA_URL = "PATCHER_OLLAMA_URL"
+
+
+@dataclass(frozen=True)
+class Settings:
+    model: str
+    ollama_url: str = "http://localhost:11434"
+    num_ctx: int = 8192
+    temperature: float = 0
+    seed: int = 42
+    timeout_seconds: int = 600
+    max_attempts: int = 3
+    context_files: int = 2
+    context_chars: int = 12000
+
+
+def load_settings(
+    path: Path = SETTINGS_FILE, env: dict | None = None
+) -> Settings:
+    """Ayar dosyasını okur, ortam değişkenlerini uygular."""
+    env = os.environ if env is None else env
+    with open(path, "rb") as file:
+        data = tomllib.load(file)
+    if env.get(ENV_MODEL):
+        data["model"] = env[ENV_MODEL]
+    if env.get(ENV_OLLAMA_URL):
+        data["ollama_url"] = env[ENV_OLLAMA_URL]
+    known = Settings.__dataclass_fields__
+    unknown = sorted(set(data) - set(known))
+    if unknown:
+        raise ValueError(
+            f"{path.name} içinde bilinmeyen ayar: "
+            + ", ".join(unknown)
+        )
+    return Settings(**data)
