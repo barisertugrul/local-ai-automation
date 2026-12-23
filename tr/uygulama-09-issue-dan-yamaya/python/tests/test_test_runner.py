@@ -3,7 +3,11 @@ from pathlib import Path
 import pytest
 
 from patcher import test_runner
-from patcher.test_runner import build_command, run_tests
+from patcher.test_runner import (
+    build_command,
+    run_tests,
+    run_tests_local,
+)
 
 SAMPLE = Path(__file__).resolve().parents[2] / "ornek-veri" / "depo"
 
@@ -58,3 +62,37 @@ def test_original_repo_is_not_changed(tmp_path):
     run_tests(SAMPLE, ["tests/core"])
     after = sorted(p.name for p in SAMPLE.rglob("*"))
     assert before == after
+
+
+def test_core_tests_pass_locally():
+    result = run_tests_local(SAMPLE, ["tests/core"])
+    assert result.passed, result.output
+
+
+def test_buggy_code_fails_locally():
+    result = run_tests_local(
+        SAMPLE, ["tests/issues/test_issue_01.py"]
+    )
+    assert not result.passed
+    assert result.exit_code == 1
+    assert "test_delay_starts_after_due_date" in result.output
+
+
+def test_local_run_does_not_change_repo():
+    before = sorted(p.name for p in SAMPLE.rglob("*"))
+    run_tests_local(SAMPLE, ["tests/core"])
+    after = sorted(p.name for p in SAMPLE.rglob("*"))
+    assert before == after
+
+
+def test_local_run_stops_at_timeout(tmp_path):
+    (tmp_path / "test_slow.py").write_text(
+        "import time\n\n"
+        "def test_slow():\n"
+        "    time.sleep(30)\n",
+        encoding="utf-8",
+    )
+    result = run_tests_local(tmp_path, timeout=5)
+    assert result.timed_out
+    assert not result.passed
+    assert "Süre aşıldı." in result.output

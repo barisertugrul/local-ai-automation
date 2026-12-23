@@ -34,7 +34,12 @@ from patcher.patch import (
 from patcher.prompt import build_messages
 from patcher.run_log import RunLog, log_path
 from patcher.settings import Settings, load_settings
-from patcher.test_runner import RunnerError, TestResult, run_tests
+from patcher.test_runner import (
+    RunnerError,
+    TestResult,
+    run_tests,
+    run_tests_local,
+)
 
 SCHEMA_ERROR = "schema_error"
 PATCH_ERROR = "patch_error"
@@ -44,6 +49,16 @@ MODEL_ERROR = "model_error"
 NOT_TESTED = "not_tested"  # yalnızca yanıt süresi ölçülürken
 
 Runner = Callable[[Path, list[str]], TestResult]
+
+# Komut satırındaki --runner seçenekleri
+RUNNERS: dict[str, Runner] = {
+    "docker": run_tests,
+    "local": run_tests_local,
+}
+LOCAL_WARNING = (
+    "Uyarı: testler Docker olmadan çalışıyor. Modelin yazdığı "
+    "kod bu bilgisayarda yalıtımsız çalışacak."
+)
 
 
 @dataclass
@@ -178,7 +193,7 @@ def run_issue(
         if log:
             log.write(_record(
                 settings, issue, files, prompt_chars,
-                reply, attempt,
+                reply, attempt, runner,
             ))
         if attempt.outcome in (
             TESTS_PASSED, NOT_TESTED, MODEL_ERROR
@@ -190,13 +205,25 @@ def run_issue(
     return result
 
 
+def runner_name(runner: Runner | None) -> str | None:
+    """Kayıt için çalıştırıcının adını verir."""
+    if runner is None:
+        return None
+    for name, known in RUNNERS.items():
+        if runner is known:
+            return name
+    return getattr(runner, "__name__", "other")
+
+
 def _record(
     settings: Settings, issue: int, files: list[str],
     prompt_chars: int, reply, attempt: Attempt,
+    runner: Runner | None,
 ) -> dict:
     proposal = attempt.proposal
     return {
         "model": settings.model,
+        "runner": runner_name(runner),
         "issue": issue,
         "attempt": attempt.number,
         "files": files,
@@ -234,6 +261,10 @@ def main() -> int:
         "--no-tests", action="store_true",
         help="Tek deneme, test yok: yalnızca yanıt süresi",
     )
+    parser.add_argument(
+        "--runner", choices=sorted(RUNNERS), default="docker",
+        help="Testlerin çalıştığı yer (local: yalıtımsız)",
+    )
     args = parser.parse_args()
 
     settings = load_settings()
@@ -242,7 +273,9 @@ def main() -> int:
     if args.no_tests:
         settings = dataclasses.replace(settings, max_attempts=1)
     log = RunLog(args.log or log_path(settings.model))
-    runner = None if args.no_tests else run_tests
+    runner = None if args.no_tests else RUNNERS[args.runner]
+    if runner is run_tests_local:
+        print(LOCAL_WARNING)
 
     client = make_client(settings)
     try:

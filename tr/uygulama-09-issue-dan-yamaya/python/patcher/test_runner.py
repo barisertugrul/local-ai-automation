@@ -7,8 +7,10 @@ Modelin yazdığı kod güvenilmez sayılır. Bu yüzden testler:
 çalışır. Asıl depoya hiçbir şey yazılmaz.
 """
 
+import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -120,11 +122,7 @@ def run_tests(
     name = f"patcher-{uuid.uuid4().hex[:12]}"
 
     with tempfile.TemporaryDirectory() as tmp:
-        workdir = Path(tmp) / "repo"
-        ignore = shutil.ignore_patterns(
-            ".git", ".venv", "__pycache__", ".pytest_cache"
-        )
-        shutil.copytree(repo, workdir, ignore=ignore)
+        workdir = _copy(repo, Path(tmp))
         command = build_command(
             workdir, targets or [], name, engine
         )
@@ -143,7 +141,57 @@ def run_tests(
                 timed_out=True,
             )
 
-    seconds = time.monotonic() - started
+    return _result(result, time.monotonic() - started)
+
+
+def run_tests_local(
+    repo: Path, targets: list[str] | None = None,
+    timeout: int = TIMEOUT_SECONDS,
+) -> TestResult:
+    """Testleri Docker olmadan, bu bilgisayarda çalıştırır.
+
+    Bellek Docker'a yetmediğinde kullanılır. Yalıtım yoktur:
+    modelin yazdığı kod doğrudan bu bilgisayarda çalışır.
+    Yalnızca güvendiğiniz bir depoda kullanın.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        workdir = _copy(repo, Path(tmp))
+        command = [
+            sys.executable, "-m", "pytest", "-q", "--tb=short",
+            "-p", "no:cacheprovider", *(targets or []),
+        ]
+        env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+        started = time.monotonic()
+        try:
+            result = subprocess.run(
+                command, cwd=workdir, env=env,
+                capture_output=True, timeout=timeout,
+            )
+        except subprocess.TimeoutExpired as error:
+            output = _decode((error.stdout or b"") + b"\n")
+            return TestResult(
+                passed=False, exit_code=None,
+                output=_trim(output + "Süre aşıldı."),
+                seconds=time.monotonic() - started,
+                timed_out=True,
+            )
+    return _result(result, time.monotonic() - started)
+
+
+def _copy(repo: Path, tmp: Path) -> Path:
+    """Depoyu geçici klasöre kopyalar; asıl depo değişmez."""
+    workdir = tmp / "repo"
+    ignore = shutil.ignore_patterns(
+        ".git", ".venv", "__pycache__", ".pytest_cache"
+    )
+    shutil.copytree(repo, workdir, ignore=ignore)
+    return workdir
+
+
+def _result(
+    result: subprocess.CompletedProcess, seconds: float,
+) -> TestResult:
+    """pytest çıkış kodunu TestResult'a çevirir."""
     output = _decode(result.stdout + result.stderr)
     if result.returncode not in (PYTEST_PASSED, PYTEST_FAILED):
         raise RunnerError(
@@ -176,7 +224,6 @@ def _trim(text: str) -> str:
 
 def main() -> int:
     import argparse
-    import sys
 
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(

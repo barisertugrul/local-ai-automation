@@ -187,3 +187,33 @@ def test_without_runner_only_the_reply_is_checked():
 ])
 def test_issue_number(name, number):
     assert loop.issue_number(Path(name)) == number
+
+
+def test_local_runner_retries_with_test_output(tmp_path):
+    no_fix = dict(
+        SOLUTION_01,
+        new="    return diff + 1  # değişmedi",
+    )
+    ollama = FakeOllama(no_fix, SOLUTION_01)
+    log = RunLog(tmp_path / "run.jsonl")
+
+    result = loop.run_issue(
+        SAMPLE, ISSUE_01, SETTINGS, ollama.client(),
+        test_runner.run_tests_local, log,
+    )
+
+    assert result.solved
+    assert result.attempts[0].outcome == loop.TESTS_FAILED
+    assert "test_delay" in last_user_message(ollama.requests[1])
+    records = read_log(log.path)
+    assert {r["runner"] for r in records} == {"local"}
+
+
+@pytest.mark.parametrize("runner, name", [
+    (None, None),
+    (test_runner.run_tests, "docker"),
+    (test_runner.run_tests_local, "local"),
+    (fake_runner, "fake_runner"),
+])
+def test_runner_name(runner, name):
+    assert loop.runner_name(runner) == name
