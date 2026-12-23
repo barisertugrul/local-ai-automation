@@ -108,10 +108,21 @@ def test_environment_overrides_model_and_url(tmp_path):
     env = {
         "PATCHER_MODEL": "b:2b",
         "PATCHER_OLLAMA_URL": "http://ollama:11434",
+        "PATCHER_TIMEOUT_SECONDS": "1800",
     }
     settings = load_settings(path, env)
     assert settings.model == "b:2b"
     assert settings.ollama_url == "http://ollama:11434"
+    assert settings.timeout_seconds == 1800
+
+
+@pytest.mark.parametrize("value", ["0", "-5", "30dk"])
+def test_bad_timeout_is_reported(tmp_path, value):
+    path = tmp_path / "settings.toml"
+    path.write_text('model = "a:1b"\n', encoding="utf-8")
+    env = {"PATCHER_TIMEOUT_SECONDS": value}
+    with pytest.raises(ValueError, match="pozitif"):
+        load_settings(path, env)
 
 
 def test_unknown_setting_is_reported(tmp_path):
