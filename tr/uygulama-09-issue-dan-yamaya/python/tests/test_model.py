@@ -56,12 +56,12 @@ def test_valid_reply_becomes_proposal_with_metrics():
     assert reply.load_seconds == 0.5
     body = seen["body"]
     assert body["stream"] is False
-    assert body["think"] is False
+    assert body["think"] is True
     assert body["format"]["required"] == [
         "file", "old", "new", "reason"
     ]
     assert body["options"] == {
-        "temperature": 0, "seed": 42, "num_ctx": 4096
+        "temperature": 0, "seed": 42, "num_ctx": 8192
     }
 
 
@@ -123,7 +123,7 @@ def test_unknown_setting_is_reported(tmp_path):
         load_settings(path, {})
 
 
-def test_settings_file_turns_thinking_off():
+def test_settings_file_keeps_thinking_on():
     settings = load_settings(env={})
-    assert settings.think is False
-    assert settings.num_ctx == 4096
+    assert settings.think is True
+    assert settings.num_ctx == 8192

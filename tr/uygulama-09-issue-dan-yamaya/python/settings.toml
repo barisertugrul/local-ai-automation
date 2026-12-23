@@ -5,14 +5,14 @@
 model = "qwen3.5:2b"
 ollama_url = "http://localhost:11434"
 
-# Modelin bağlam penceresi (token). En uzun istem yaklaşık
-# 1.200 token; yeniden denemelerle 4096 yetiyor. Pencere
-# küçüldükçe model daha az bellek ayırır.
-num_ctx = 4096
-# Düşünen modellerde (qwen3.5 gibi) yanıttan önceki uzun
-# düşünme çıktısını kapatır. Açıkken düşünme bağlamı doldurup
-# JSON yanıtını yarıda bırakabiliyor.
-think = false
+# Modelin bağlam penceresi (token). Düşünme açıkken model
+# yanıttan önce binlerce token üretebiliyor; 4096 buna
+# yetmiyor. Pencere küçüldükçe model daha az bellek ayırır.
+num_ctx = 8192
+# Düşünen modellerde (qwen3.5 gibi) yanıttan önceki düşünme
+# çıktısı. Kapatınca yanıt çok hızlanıyor ama küçük modeller
+# doğru yama üretemiyor.
+think = true
 # Aynı istem, aynı yanıtı versin
 temperature = 0
 seed = 42
