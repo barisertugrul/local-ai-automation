@@ -4,6 +4,8 @@ from pathlib import Path
 import pytest
 
 from patcher.patch import (
+    EXACT,
+    INDENT,
     PatchError,
     PatchProposal,
     apply_patch,
@@ -36,8 +38,9 @@ def proposal(**changes):
 )
 def test_reference_solutions_apply(repo, fix):
     patch = PatchProposal(fix["file"], fix["old"], fix["new"])
-    diff = apply_patch(repo, patch)
-    assert diff.startswith(f"--- a/{fix['file']}")
+    applied = apply_patch(repo, patch)
+    assert applied.match == EXACT
+    assert applied.diff.startswith(f"--- a/{fix['file']}")
     text = (repo / fix["file"]).read_text(encoding="utf-8")
     assert fix["new"] in text
 
@@ -78,3 +81,67 @@ def test_windows_line_endings_are_kept(repo):
 def test_invalid_proposals_are_refused(repo, changes, message):
     with pytest.raises(PatchError, match=message):
         apply_patch(repo, proposal(**changes))
+
+
+# Windows'taki 2b ölçümünde modelin verdiği girintisi bozuk metin
+BROKEN_OLD = (
+    "diff = (returned_on - due_on).days\n"
+    "if diff < 0:\n"
+    "        return 0\n"
+    "return diff + 1"
+)
+BROKEN_NEW = (
+    "diff = (returned_on - due_on).days\n"
+    "if diff < 0:\n"
+    "        return 0\n"
+    "return diff"
+)
+
+
+def test_broken_indent_is_matched_and_fixed(repo):
+    patch = proposal(old=BROKEN_OLD, new=BROKEN_NEW)
+    applied = apply_patch(repo, patch)
+    assert applied.match == INDENT
+    text = (repo / "library/fines.py").read_text(encoding="utf-8")
+    assert "    if diff < 0:\n        return 0\n" in text
+    assert "    return diff\n" in text
+    assert "return diff + 1" not in text
+
+
+def test_longer_new_text_is_shifted(repo):
+    patch = proposal(
+        old="return diff + 1",
+        new="if diff == 0:\n    return 0\nreturn diff",
+    )
+    applied = apply_patch(repo, patch)
+    assert applied.match == INDENT
+    text = (repo / "library/fines.py").read_text(encoding="utf-8")
+    assert (
+        "    if diff == 0:\n        return 0\n    return diff\n"
+        in text
+    )
+
+
+def test_indent_only_change_is_refused(repo):
+    with pytest.raises(PatchError, match="aynı"):
+        apply_patch(repo, proposal(new="return diff + 1"))
+
+
+def test_repeated_lines_are_refused_without_indent(repo):
+    with pytest.raises(PatchError, match="2 kez"):
+        apply_patch(repo, proposal(old="  return 0", new="x"))
+
+
+def test_crlf_file_is_matched_without_indent(repo):
+    path = repo / "library/fines.py"
+    text = path.read_text(encoding="utf-8")
+    path.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+    patch = proposal(old=BROKEN_OLD, new=BROKEN_NEW)
+    applied = apply_patch(repo, patch)
+    assert applied.match == INDENT
+    assert b"\r\n    return diff\r\n" in path.read_bytes()
+
+
+def test_part_of_line_with_one_line_new_is_exact(repo):
+    patch = proposal(old="diff + 1", new="diff")
+    assert apply_patch(repo, patch).match == EXACT

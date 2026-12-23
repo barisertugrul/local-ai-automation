@@ -106,6 +106,8 @@ def test_second_attempt_fixes_the_issue(tmp_path):
     assert records[1]["prompt_tokens"] == 900
     assert records[1]["proposal"]["file"] == "library/fines.py"
     assert records[1]["model_gb"] == 2.0
+    assert records[0]["match"] is None
+    assert records[1]["match"] == "exact"
     assert records[1]["num_ctx"] == SETTINGS.num_ctx
     assert records[1]["think"] is SETTINGS.think
     assert records[1]["thinking_chars"] == 1200
