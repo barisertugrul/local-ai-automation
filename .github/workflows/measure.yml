@@ -1,0 +1,153 @@
+name: measure
+
+# Modelleri ekran kartı olmayan GitHub makinelerinde ölçer.
+# Yalnızca elle başlatılır (Actions > measure > Run workflow).
+
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: 'Modeller (JSON listesi)'
+        default: '["qwen3.5:2b"]'
+        required: true
+      issues:
+        description: 'Issue numaraları (boşlukla)'
+        default: '01'
+        required: true
+      timeout_minutes:
+        description: 'İş başına süre sınırı (dakika)'
+        default: '60'
+        required: true
+      windows:
+        description: 'Windows yanıt süresi ölçümü'
+        type: boolean
+        default: true
+
+env:
+  PYTHONUTF8: "1"
+  APP: tr/uygulama-09-issue-dan-yamaya
+  OLLAMA_VERSION: v0.40.25
+  ISSUES: ${{ inputs.issues }}
+
+jobs:
+  linux:
+    name: linux ${{ matrix.model }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(inputs.timeout_minutes) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.models) }}
+    env:
+      MODEL: ${{ matrix.model }}
+    defaults:
+      run:
+        working-directory: ${{ env.APP }}/python
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install package
+        run: python -m pip install -e ".[test]"
+      - name: Install Ollama
+        run: |
+          base=https://github.com/ollama/ollama/releases/download
+          curl -fsSL "$base/$OLLAMA_VERSION/ollama-linux-amd64.tar.zst" \
+            | sudo tar --zstd -x -C /usr
+          ollama --version
+      - name: Start Ollama
+        run: |
+          nohup ollama serve > ollama.log 2>&1 &
+          for i in $(seq 30); do
+            curl -sf http://localhost:11434/api/tags && break
+            sleep 1
+          done
+      - name: Pull model
+        run: time ollama pull "$MODEL"
+      - name: Prepare names
+        run: echo "SAFE=${MODEL//[:\/]/_}" >> "$GITHUB_ENV"
+      - name: Run issues
+        run: |
+          for n in $ISSUES; do
+            echo "::group::issue-$n"
+            python -m patcher.attempt ../ornek-veri/depo \
+              "../ornek-veri/issues/issue-$n.md" \
+              --model "$MODEL" --log "runs/linux-$SAFE.jsonl" \
+              || echo "issue-$n çözülemedi (kod $?)"
+            echo "::endgroup::"
+          done
+      - name: Summary
+        if: always()
+        run: |
+          python -m patcher.summary "runs/linux-$SAFE.jsonl" \
+            --title "Linux, Docker'lı tam döngü" \
+            >> "$GITHUB_STEP_SUMMARY"
+          free -m
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: runs-linux-${{ env.SAFE }}
+          path: ${{ env.APP }}/python/runs/
+
+  windows:
+    name: windows ${{ matrix.model }}
+    if: inputs.windows
+    runs-on: windows-latest
+    timeout-minutes: ${{ fromJSON(inputs.timeout_minutes) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.models) }}
+    env:
+      MODEL: ${{ matrix.model }}
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: ${{ env.APP }}/python
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install package
+        run: python -m pip install -e ".[test]"
+      - name: Install and start Ollama
+        run: |
+          $base = "https://github.com/ollama/ollama/releases/download"
+          $zip = "$env:RUNNER_TEMP\ollama.zip"
+          $dir = "$env:RUNNER_TEMP\ollama"
+          Invoke-WebRequest "$base/$env:OLLAMA_VERSION/ollama-windows-amd64.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath $dir
+          "$dir" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          Start-Process "$dir\ollama.exe" -ArgumentList serve -WindowStyle Hidden
+          foreach ($i in 1..30) {
+            try { Invoke-RestMethod http://localhost:11434/api/tags | Out-Null; break }
+            catch { Start-Sleep 1 }
+          }
+      - name: Pull model
+        run: Measure-Command { ollama pull $env:MODEL | Out-Default }
+      - name: Prepare names
+        run: |
+          $safe = $env:MODEL -replace '[:/]', '_'
+          "SAFE=$safe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Response time only
+        run: |
+          foreach ($n in -split $env:ISSUES) {
+            python -m patcher.attempt ../ornek-veri/depo `
+              "../ornek-veri/issues/issue-$n.md" `
+              --model $env:MODEL --no-tests `
+              --log "runs/windows-$env:SAFE.jsonl"
+          }
+          exit 0
+      - name: Summary
+        if: always()
+        run: |
+          python -m patcher.summary "runs/windows-$env:SAFE.jsonl" `
+            --title "Windows, yalnızca yanıt süresi" `
+            >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: runs-windows-${{ env.SAFE }}
+          path: ${{ env.APP }}/python/runs/
