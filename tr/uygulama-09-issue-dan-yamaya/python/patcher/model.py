@@ -77,6 +77,7 @@ def build_request(
         "model": settings.model,
         "messages": messages,
         "stream": False,
+        "think": settings.think,
         "format": PatchResponse.model_json_schema(),
         "options": {
             "temperature": settings.temperature,

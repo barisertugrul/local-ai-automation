@@ -20,7 +20,8 @@ ENV_OLLAMA_URL = "PATCHER_OLLAMA_URL"
 class Settings:
     model: str
     ollama_url: str = "http://localhost:11434"
-    num_ctx: int = 8192
+    num_ctx: int = 4096
+    think: bool = False
     temperature: float = 0
     seed: int = 42
     timeout_seconds: int = 600
