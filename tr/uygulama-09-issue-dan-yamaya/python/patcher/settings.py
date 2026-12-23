@@ -1,8 +1,8 @@
 """Ayarları settings.toml dosyasından okur.
 
-Model adı, Ollama adresi ve yanıt süresi sınırı ortam
-değişkeniyle değiştirilebilir. GitHub Actions'ta farklı
-modeller bu yolla denenir.
+Model adı, Ollama adresi, yanıt süresi sınırı ve bağlam
+penceresi ortam değişkeniyle değiştirilebilir. GitHub
+Actions'ta farklı modeller ve ayarlar bu yolla denenir.
 """
 
 import os
@@ -15,7 +15,11 @@ SETTINGS_FILE = (
 )
 ENV_MODEL = "PATCHER_MODEL"
 ENV_OLLAMA_URL = "PATCHER_OLLAMA_URL"
-ENV_TIMEOUT = "PATCHER_TIMEOUT_SECONDS"
+# Tam sayı ayarlar: ortam değişkeni -> ayar adı
+ENV_INTEGERS = {
+    "PATCHER_TIMEOUT_SECONDS": "timeout_seconds",
+    "PATCHER_NUM_CTX": "num_ctx",
+}
 
 
 @dataclass(frozen=True)
@@ -43,14 +47,15 @@ def load_settings(
         data["model"] = env[ENV_MODEL]
     if env.get(ENV_OLLAMA_URL):
         data["ollama_url"] = env[ENV_OLLAMA_URL]
-    if env.get(ENV_TIMEOUT):
-        value = env[ENV_TIMEOUT]
+    for name, key in ENV_INTEGERS.items():
+        value = env.get(name)
+        if not value:
+            continue
         if not value.isdigit() or int(value) == 0:
             raise ValueError(
-                f"{ENV_TIMEOUT} pozitif bir tam sayı olmalı: "
-                f"{value!r}"
+                f"{name} pozitif bir tam sayı olmalı: {value!r}"
             )
-        data["timeout_seconds"] = int(value)
+        data[key] = int(value)
     known = Settings.__dataclass_fields__
     unknown = sorted(set(data) - set(known))
     if unknown:

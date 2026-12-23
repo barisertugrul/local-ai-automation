@@ -224,6 +224,8 @@ def _record(
     return {
         "model": settings.model,
         "runner": runner_name(runner),
+        "num_ctx": settings.num_ctx,
+        "think": settings.think,
         "issue": issue,
         "attempt": attempt.number,
         "files": files,

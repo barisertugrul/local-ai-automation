@@ -1,7 +1,9 @@
 # Yama döngüsünün ayarları.
-# PATCHER_MODEL, PATCHER_OLLAMA_URL ve PATCHER_TIMEOUT_SECONDS
-# ortam değişkenleri model, ollama_url ve timeout_seconds
-# değerlerinin yerine geçer.
+# Ortam değişkenleri şu ayarların yerine geçer:
+#   PATCHER_MODEL -> model
+#   PATCHER_OLLAMA_URL -> ollama_url
+#   PATCHER_TIMEOUT_SECONDS -> timeout_seconds
+#   PATCHER_NUM_CTX -> num_ctx
 
 model = "qwen3.5:2b"
 ollama_url = "http://localhost:11434"

@@ -103,6 +103,8 @@ def test_second_attempt_fixes_the_issue(tmp_path):
     assert records[1]["prompt_tokens"] == 900
     assert records[1]["proposal"]["file"] == "library/fines.py"
     assert records[1]["model_gb"] == 2.0
+    assert records[1]["num_ctx"] == SETTINGS.num_ctx
+    assert records[1]["think"] is SETTINGS.think
     if sys.platform in ("win32", "linux"):
         assert records[1]["free_gb_before"] > 0
         assert records[1]["free_gb_after"] > 0

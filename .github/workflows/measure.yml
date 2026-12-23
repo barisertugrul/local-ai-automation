@@ -18,6 +18,10 @@ on:
         description: 'Tek model yanıtı için süre sınırı (saniye)'
         default: '1800'
         required: true
+      num_ctx:
+        description: 'Bağlam penceresi (token)'
+        default: '16384'
+        required: true
       timeout_minutes:
         description: 'İş başına süre sınırı (dakika)'
         default: '180'
@@ -33,6 +37,7 @@ env:
   OLLAMA_VERSION: v0.40.25
   ISSUES: ${{ inputs.issues }}
   PATCHER_TIMEOUT_SECONDS: ${{ inputs.model_timeout }}
+  PATCHER_NUM_CTX: ${{ inputs.num_ctx }}
 
 jobs:
   linux:
