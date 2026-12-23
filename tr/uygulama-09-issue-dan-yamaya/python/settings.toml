@@ -16,8 +16,13 @@ num_ctx = 8192
 # çıktısı. Kapatınca yanıt çok hızlanıyor ama küçük modeller
 # doğru yama üretemiyor.
 think = true
-# Aynı istem, aynı yanıtı versin
-temperature = 0
+# Örnekleme. Düşünen modellerde temperature 0 (hep en olası
+# token) düşünmeyi sonsuz tekrara sokabiliyor; Qwen'in önerdiği
+# değerler kullanılıyor. seed sabit: aynı makinede aynı istem
+# aynı yanıtı verir.
+temperature = 0.6
+top_p = 0.95
+top_k = 20
 seed = 42
 # Tek bir model yanıtı için en uzun bekleme (saniye)
 timeout_seconds = 600

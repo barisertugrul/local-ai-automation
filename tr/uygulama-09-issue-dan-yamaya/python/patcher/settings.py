@@ -28,7 +28,9 @@ class Settings:
     ollama_url: str = "http://localhost:11434"
     num_ctx: int = 8192
     think: bool = True
-    temperature: float = 0
+    temperature: float = 0.6
+    top_p: float = 0.95
+    top_k: int = 20
     seed: int = 42
     timeout_seconds: int = 600
     max_attempts: int = 3

@@ -24,7 +24,10 @@ GOOD = {
 
 def ollama_reply(content: str) -> dict:
     return {
-        "message": {"role": "assistant", "content": content},
+        "message": {
+            "role": "assistant", "content": content,
+            "thinking": "Önce fines.py dosyasına bakayım.",
+        },
         "prompt_eval_count": 120,
         "eval_count": 30,
         "total_duration": 2_500_000_000,
@@ -61,8 +64,10 @@ def test_valid_reply_becomes_proposal_with_metrics():
         "file", "old", "new", "reason"
     ]
     assert body["options"] == {
-        "temperature": 0, "seed": 42, "num_ctx": 8192
+        "temperature": 0.6, "top_p": 0.95, "top_k": 20,
+        "seed": 42, "num_ctx": 8192,
     }
+    assert reply.thinking.startswith("Önce fines.py")
 
 
 def test_broken_json_is_schema_error():

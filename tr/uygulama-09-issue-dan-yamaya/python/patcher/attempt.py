@@ -48,6 +48,10 @@ TESTS_PASSED = "tests_passed"
 MODEL_ERROR = "model_error"
 NOT_TESTED = "not_tested"  # yalnızca yanıt süresi ölçülürken
 
+# Kayda yazılan düşünme metninin sonu (karakter). Düşünme
+# tekrara girdiyse bu kısımda görünür.
+THINKING_TAIL = 500
+
 Runner = Callable[[Path, list[str]], TestResult]
 
 # Komut satırındaki --runner seçenekleri
@@ -226,6 +230,7 @@ def _record(
         "runner": runner_name(runner),
         "num_ctx": settings.num_ctx,
         "think": settings.think,
+        "temperature": settings.temperature,
         "issue": issue,
         "attempt": attempt.number,
         "files": files,
@@ -244,6 +249,8 @@ def _record(
         ),
         "outcome": attempt.outcome,
         "detail": attempt.detail,
+        "thinking_chars": reply and len(reply.thinking),
+        "thinking_tail": reply and reply.thinking[-THINKING_TAIL:],
     }
 
 
