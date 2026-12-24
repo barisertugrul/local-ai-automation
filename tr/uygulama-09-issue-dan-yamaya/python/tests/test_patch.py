@@ -145,3 +145,48 @@ def test_crlf_file_is_matched_without_indent(repo):
 def test_part_of_line_with_one_line_new_is_exact(repo):
     patch = proposal(old="diff + 1", new="diff")
     assert apply_patch(repo, patch).match == EXACT
+
+
+# Linux'taki 2b ölçümünde modelin verdiği metin: fonksiyonlar
+# arasındaki iki boş satır teke inmiş, belge metninin son iki
+# satırı girintisini yitirmiş.
+SKIPPED_OLD = (
+    "def days_late(due_on: date, returned_on: date) -> int:\n"
+    '    """Son teslim gününden sonra geçen gün sayısını '
+    'verir."""\n'
+    "    diff = (returned_on - due_on).days\n"
+    "    if diff < 0:\n"
+    "        return 0\n"
+    "    return diff + 1\n"
+    "\n"
+    "def calculate_fine(days: int) -> int:\n"
+    '    """Gecikme gününe göre cezayı hesaplar.\n'
+    "\n"
+    "Ceza, tavan tutarı aşmaz.\n"
+    '"""\n'
+    "    if days <= 0:\n"
+    "        return 0\n"
+    "    return max(days * DAILY_FINE, FINE_CAP)"
+)
+SKIPPED_NEW = SKIPPED_OLD.replace("diff + 1", "diff")
+
+
+def test_skipped_blank_lines_are_matched(repo):
+    path = repo / "library/fines.py"
+    before = path.read_text(encoding="utf-8")
+    patch = proposal(old=SKIPPED_OLD, new=SKIPPED_NEW)
+    applied = apply_patch(repo, patch)
+    assert applied.match == INDENT
+    after = path.read_text(encoding="utf-8")
+    assert after == before.replace("diff + 1", "diff")
+
+
+def test_blank_line_only_change_is_refused(repo):
+    with pytest.raises(PatchError, match="aynı"):
+        apply_patch(
+            repo,
+            proposal(
+                old="    return 0\n    return diff + 1",
+                new="    return 0\n\n    return diff + 1",
+            ),
+        )

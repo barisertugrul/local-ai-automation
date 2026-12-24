@@ -5,9 +5,10 @@ eski metin, yeni metinle değiştirilir. Küçük modeller için bu
 biçim, diff üretmekten çok daha kolaydır.
 
 Küçük modeller eski metni çoğu zaman doğru bulur ama girintisini
-bozar. Eski metin birebir bulunamazsa satırlar baştaki ve sondaki
-boşluklar yok sayılarak bir kez daha aranır. Tek bir eşleşme
-varsa yeni metin dosyadaki girintiye göre yerleştirilir.
+bozar ya da boş satırları atlar. Eski metin birebir bulunamazsa
+yalnızca boş olmayan satırlar, baştaki ve sondaki boşluklar yok
+sayılarak bir kez daha aranır. Tek bir eşleşme varsa yeni metin
+dosyadaki girintiye göre yerleştirilir.
 """
 
 import difflib
@@ -83,7 +84,8 @@ def check_proposal(repo: Path, proposal: PatchProposal) -> Path:
         raise PatchError("Eski metin boş olamaz.")
     if _stripped(proposal.old) == _stripped(proposal.new):
         raise PatchError(
-            "Yeni metin eski metinle aynı (girinti dışında)."
+            "Yeni metin eski metinle aynı (girinti ve boş "
+            "satırlar dışında)."
         )
     return resolve_target(repo, proposal.file)
 
@@ -99,12 +101,13 @@ def replace_once(
         return text.replace(proposal.old, proposal.new), EXACT
 
     lines = text.split("\n")
-    old = proposal.old.strip("\n").split("\n")
+    old = _content(proposal.old.split("\n"))
     wanted = [line.strip() for line in old]
     size = len(wanted)
+    filled = [i for i, line in enumerate(lines) if line.strip()]
     hits = [
-        start for start in range(len(lines) - size + 1)
-        if [x.strip() for x in lines[start:start + size]]
+        k for k in range(len(filled) - size + 1)
+        if [lines[i].strip() for i in filled[k:k + size]]
         == wanted
     ]
     if not hits:
@@ -115,10 +118,10 @@ def replace_once(
         )
     if len(hits) > 1:
         raise _repeated(proposal.file, len(hits))
-    start = hits[0]
-    found = lines[start:start + size]
-    new = reindent(proposal.new, found, old)
-    lines[start:start + size] = new
+    first = filled[hits[0]]
+    last = filled[hits[0] + size - 1] + 1
+    found = lines[first:last]
+    lines[first:last] = reindent(proposal.new, found, old)
     return "\n".join(lines), INDENT
 
 
@@ -127,16 +130,18 @@ def reindent(
 ) -> list[str]:
     """Yeni metni dosyadaki satırların girintisine oturtur.
 
-    Satır sayısı aynıysa her satır, dosyadaki karşılığının
-    girintisini alır. Değilse bütün satırlar, ilk satırın
-    dosyadaki girintisi kadar kaydırılır.
+    Boş olmayan satır sayısı aynıysa her satır, dosyadaki
+    karşılığının yerine onun girintisiyle konur; dosyadaki boş
+    satırlar korunur. Değilse yeni metin, ilk satırın dosyadaki
+    girintisi kadar kaydırılır.
     """
     lines = new.strip("\n").split("\n")
-    if len(lines) == len(found):
+    replacements = iter(_content(lines))
+    if len(_content(lines)) == len(_content(found)):
         return [
-            _indent(file_line) + line.strip() if line.strip()
-            else ""
-            for file_line, line in zip(found, lines)
+            _indent(line) + next(replacements).strip()
+            if line.strip() else line
+            for line in found
         ]
     shift = len(_indent(_first(found))) - len(_indent(_first(old)))
     result = []
@@ -184,11 +189,16 @@ def _cuts_line(text: str, proposal: PatchProposal) -> bool:
 
 
 def _stripped(text: str) -> list[str]:
-    return [line.strip() for line in text.strip("\n").split("\n")]
+    return [line.strip() for line in _content(text.split("\n"))]
 
 
 def _indent(line: str) -> str:
     return line[:len(line) - len(line.lstrip())]
+
+
+def _content(lines: list[str]) -> list[str]:
+    """Boş olmayan satırları verir."""
+    return [line for line in lines if line.strip()]
 
 
 def _first(lines: list[str]) -> str:
