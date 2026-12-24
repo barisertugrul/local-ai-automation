@@ -14,9 +14,17 @@ on:
         description: 'Issue numaraları (boşlukla)'
         default: '01'
         required: true
+      model_timeout:
+        description: 'Tek model yanıtı için süre sınırı (saniye)'
+        default: '1800'
+        required: true
+      num_ctx:
+        description: 'Bağlam penceresi (token)'
+        default: '16384'
+        required: true
       timeout_minutes:
         description: 'İş başına süre sınırı (dakika)'
-        default: '60'
+        default: '180'
         required: true
       windows:
         description: 'Windows yanıt süresi ölçümü'
@@ -28,6 +36,8 @@ env:
   APP: tr/uygulama-09-issue-dan-yamaya
   OLLAMA_VERSION: v0.40.25
   ISSUES: ${{ inputs.issues }}
+  PATCHER_TIMEOUT_SECONDS: ${{ inputs.model_timeout }}
+  PATCHER_NUM_CTX: ${{ inputs.num_ctx }}
 
 jobs:
   linux:
@@ -71,11 +81,17 @@ jobs:
         run: |
           for n in $ISSUES; do
             echo "::group::issue-$n"
+            code=0
             python -m patcher.attempt ../ornek-veri/depo \
               "../ornek-veri/issues/issue-$n.md" \
               --model "$MODEL" --log "runs/linux-$SAFE.jsonl" \
-              || echo "issue-$n çözülemedi (kod $?)"
+              || code=$?
             echo "::endgroup::"
+            # 1: çözülemedi (ölçümün bir sonucu), 2: model ya da
+            # test çalıştırıcı hatası (ölçüm eksik kaldı)
+            if [ "$code" = 2 ]; then
+              echo "::warning::issue-$n: model ya da test hatası"
+            fi
           done
       - name: Summary
         if: always()
@@ -88,7 +104,9 @@ jobs:
         if: always()
         with:
           name: runs-linux-${{ env.SAFE }}
-          path: ${{ env.APP }}/python/runs/
+          path: |
+            ${{ env.APP }}/python/runs/
+            ${{ env.APP }}/python/ollama.log
 
   windows:
     name: windows ${{ matrix.model }}
@@ -138,6 +156,9 @@ jobs:
               "../ornek-veri/issues/issue-$n.md" `
               --model $env:MODEL --no-tests `
               --log "runs/windows-$env:SAFE.jsonl"
+            if ($LASTEXITCODE -eq 2) {
+              "::warning::issue-${n}: model hatası"
+            }
           }
           exit 0
       - name: Summary

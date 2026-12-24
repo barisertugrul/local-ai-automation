@@ -65,7 +65,10 @@ class FakeOllama:
         if not isinstance(content, str):
             content = json.dumps(content, ensure_ascii=False)
         return httpx.Response(200, json={
-            "message": {"role": "assistant", "content": content},
+            "message": {
+                "role": "assistant", "content": content,
+                "thinking": "düşün " * 200,
+            },
             "prompt_eval_count": 900,
             "eval_count": 60,
             "total_duration": 3_000_000_000,
@@ -103,6 +106,14 @@ def test_second_attempt_fixes_the_issue(tmp_path):
     assert records[1]["prompt_tokens"] == 900
     assert records[1]["proposal"]["file"] == "library/fines.py"
     assert records[1]["model_gb"] == 2.0
+    assert records[0]["match"] is None
+    assert records[1]["match"] == "exact"
+    assert records[1]["num_ctx"] == SETTINGS.num_ctx
+    assert records[1]["think"] is SETTINGS.think
+    assert records[1]["thinking_chars"] == 1200
+    tail = records[1]["thinking_tail"]
+    assert len(tail) == loop.THINKING_TAIL
+    assert tail.endswith("düşün ")
     if sys.platform in ("win32", "linux"):
         assert records[1]["free_gb_before"] > 0
         assert records[1]["free_gb_after"] > 0

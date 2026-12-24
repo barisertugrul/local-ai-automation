@@ -26,6 +26,7 @@ from patcher.model import (
     parse_reply,
 )
 from patcher.patch import (
+    INDENT,
     PatchError,
     PatchProposal,
     apply_patch,
@@ -47,6 +48,10 @@ TESTS_FAILED = "tests_failed"
 TESTS_PASSED = "tests_passed"
 MODEL_ERROR = "model_error"
 NOT_TESTED = "not_tested"  # yalnızca yanıt süresi ölçülürken
+
+# Kayda yazılan düşünme metninin sonu (karakter). Düşünme
+# tekrara girdiyse bu kısımda görünür.
+THINKING_TAIL = 500
 
 Runner = Callable[[Path, list[str]], TestResult]
 
@@ -73,6 +78,7 @@ class Attempt:
     free_gb_before: float | None = None
     free_gb_after: float | None = None
     model_gb: float | None = None
+    match: str | None = None  # patch.EXACT ya da patch.INDENT
 
 
 @dataclass
@@ -139,17 +145,20 @@ def evaluate(
     with tempfile.TemporaryDirectory() as tmp:
         work = copy_repo(repo, Path(tmp) / "repo")
         try:
-            diff = apply_patch(work, proposal)
+            applied = apply_patch(work, proposal)
         except PatchError as error:
             return Attempt(0, PATCH_ERROR, str(error), proposal)
+        diff, match = applied.diff, applied.match
         if runner is None:
-            return Attempt(0, NOT_TESTED, "", proposal, diff)
+            return Attempt(
+                0, NOT_TESTED, "", proposal, diff, match=match
+            )
         result = runner(work, test_targets(issue))
     outcome = TESTS_PASSED if result.passed else TESTS_FAILED
     detail = "" if result.passed else result.output
     return Attempt(
         0, outcome, detail, proposal, diff,
-        test_seconds=round(result.seconds, 3),
+        test_seconds=round(result.seconds, 3), match=match,
     )
 
 
@@ -224,6 +233,9 @@ def _record(
     return {
         "model": settings.model,
         "runner": runner_name(runner),
+        "num_ctx": settings.num_ctx,
+        "think": settings.think,
+        "temperature": settings.temperature,
         "issue": issue,
         "attempt": attempt.number,
         "files": files,
@@ -240,8 +252,11 @@ def _record(
         "proposal": (
             dataclasses.asdict(proposal) if proposal else None
         ),
+        "match": attempt.match,
         "outcome": attempt.outcome,
         "detail": attempt.detail,
+        "thinking_chars": reply and len(reply.thinking),
+        "thinking_tail": reply and reply.thinking[-THINKING_TAIL:],
     }
 
 
@@ -315,6 +330,8 @@ def _describe(attempt: Attempt) -> str:
         times += f", model belleği {attempt.model_gb:.1f} GB"
     if attempt.free_gb_after is not None:
         times += f", boş bellek {attempt.free_gb_after:.1f} GB"
+    if attempt.match == INDENT:
+        times += ", girinti düzeltildi"
     line = f"Deneme {attempt.number}: {attempt.outcome} ({times})"
     if attempt.detail and attempt.outcome != TESTS_FAILED:
         line += "\n  " + attempt.detail.splitlines()[0]

@@ -1,6 +1,9 @@
 # Yama döngüsünün ayarları.
-# PATCHER_MODEL ve PATCHER_OLLAMA_URL ortam değişkenleri,
-# model ve ollama_url değerlerinin yerine geçer.
+# Ortam değişkenleri şu ayarların yerine geçer:
+#   PATCHER_MODEL -> model
+#   PATCHER_OLLAMA_URL -> ollama_url
+#   PATCHER_TIMEOUT_SECONDS -> timeout_seconds
+#   PATCHER_NUM_CTX -> num_ctx
 
 model = "qwen3.5:2b"
 ollama_url = "http://localhost:11434"
@@ -13,8 +16,13 @@ num_ctx = 8192
 # çıktısı. Kapatınca yanıt çok hızlanıyor ama küçük modeller
 # doğru yama üretemiyor.
 think = true
-# Aynı istem, aynı yanıtı versin
-temperature = 0
+# Örnekleme. Düşünen modellerde temperature 0 (hep en olası
+# token) düşünmeyi sonsuz tekrara sokabiliyor; Qwen'in önerdiği
+# değerler kullanılıyor. seed sabit: aynı makinede aynı istem
+# aynı yanıtı verir.
+temperature = 0.6
+top_p = 0.95
+top_k = 20
 seed = 42
 # Tek bir model yanıtı için en uzun bekleme (saniye)
 timeout_seconds = 600

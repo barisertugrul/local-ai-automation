@@ -52,6 +52,7 @@ class ModelReply:
     output_tokens: int | None
     total_seconds: float | None
     load_seconds: float | None
+    thinking: str = ""  # düşünen modellerde yanıttan önceki metin
 
 
 def make_client(
@@ -81,6 +82,8 @@ def build_request(
         "format": PatchResponse.model_json_schema(),
         "options": {
             "temperature": settings.temperature,
+            "top_p": settings.top_p,
+            "top_k": settings.top_k,
             "seed": settings.seed,
             "num_ctx": settings.num_ctx,
         },
@@ -123,8 +126,10 @@ def chat(
         raise ModelError(
             "Ollama'nın yanıtı okunamadı."
         ) from error
+    message = data.get("message", {})
     return ModelReply(
-        content=data.get("message", {}).get("content", ""),
+        content=message.get("content", ""),
+        thinking=message.get("thinking") or "",
         prompt_tokens=data.get("prompt_eval_count"),
         output_tokens=data.get("eval_count"),
         total_seconds=_seconds(data.get("total_duration")),

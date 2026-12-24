@@ -24,7 +24,10 @@ GOOD = {
 
 def ollama_reply(content: str) -> dict:
     return {
-        "message": {"role": "assistant", "content": content},
+        "message": {
+            "role": "assistant", "content": content,
+            "thinking": "Önce fines.py dosyasına bakayım.",
+        },
         "prompt_eval_count": 120,
         "eval_count": 30,
         "total_duration": 2_500_000_000,
@@ -61,8 +64,10 @@ def test_valid_reply_becomes_proposal_with_metrics():
         "file", "old", "new", "reason"
     ]
     assert body["options"] == {
-        "temperature": 0, "seed": 42, "num_ctx": 8192
+        "temperature": 0.6, "top_p": 0.95, "top_k": 20,
+        "seed": 42, "num_ctx": 8192,
     }
+    assert reply.thinking.startswith("Önce fines.py")
 
 
 def test_broken_json_is_schema_error():
@@ -108,10 +113,26 @@ def test_environment_overrides_model_and_url(tmp_path):
     env = {
         "PATCHER_MODEL": "b:2b",
         "PATCHER_OLLAMA_URL": "http://ollama:11434",
+        "PATCHER_TIMEOUT_SECONDS": "1800",
+        "PATCHER_NUM_CTX": "16384",
     }
     settings = load_settings(path, env)
     assert settings.model == "b:2b"
     assert settings.ollama_url == "http://ollama:11434"
+    assert settings.timeout_seconds == 1800
+    assert settings.num_ctx == 16384
+
+
+@pytest.mark.parametrize("name", [
+    "PATCHER_TIMEOUT_SECONDS", "PATCHER_NUM_CTX",
+])
+@pytest.mark.parametrize("value", ["0", "-5", "30dk"])
+def test_bad_integer_is_reported(tmp_path, name, value):
+    path = tmp_path / "settings.toml"
+    path.write_text('model = "a:1b"\n', encoding="utf-8")
+    env = {name: value}
+    with pytest.raises(ValueError, match="pozitif"):
+        load_settings(path, env)
 
 
 def test_unknown_setting_is_reported(tmp_path):
