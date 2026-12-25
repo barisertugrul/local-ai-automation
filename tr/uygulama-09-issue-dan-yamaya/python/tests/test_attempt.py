@@ -23,6 +23,12 @@ SOLUTION_01 = {
 }
 WRONG_OLD = dict(SOLUTION_01, old="    return gun + 1")
 SETTINGS = Settings(model="sahte:1b", max_attempts=3)
+# "old" alanı bitmeden kesilmiş, uzun bir yanıt
+HALF = '{"file": "library/fines.py", "old": "' + "x = 1 " * 2000
+
+
+class Cut(str):
+    """Uzunluk sınırında kesilmiş bir model yanıtı."""
 
 
 def docker_ready() -> bool:
@@ -62,6 +68,7 @@ class FakeOllama:
             ]})
         self.requests.append(json.loads(request.content))
         content = self.replies.pop(0)
+        cut = isinstance(content, Cut)
         if not isinstance(content, str):
             content = json.dumps(content, ensure_ascii=False)
         return httpx.Response(200, json={
@@ -69,6 +76,7 @@ class FakeOllama:
                 "role": "assistant", "content": content,
                 "thinking": "düşün " * 200,
             },
+            "done_reason": "length" if cut else "stop",
             "prompt_eval_count": 900,
             "eval_count": 60,
             "total_duration": 3_000_000_000,
@@ -82,6 +90,13 @@ class FakeOllama:
 
 def last_user_message(request: dict) -> str:
     return request["messages"][-1]["content"]
+
+
+def echoed_reply(request: dict) -> str:
+    """Önceki yanıtın konuşmaya eklenen hâli."""
+    message = request["messages"][-2]
+    assert message["role"] == "assistant"
+    return message["content"]
 
 
 def test_second_attempt_fixes_the_issue(tmp_path):
@@ -98,6 +113,8 @@ def test_second_attempt_fixes_the_issue(tmp_path):
     assert outcomes == [loop.PATCH_ERROR, loop.TESTS_PASSED]
     second_prompt = last_user_message(ollama.requests[1])
     assert "bulunamadı" in second_prompt
+    echoed = echoed_reply(ollama.requests[1])
+    assert json.loads(echoed) == WRONG_OLD
     assert "-    return diff + 1" in result.attempts[1].diff
 
     records = read_log(log.path)
@@ -110,6 +127,7 @@ def test_second_attempt_fixes_the_issue(tmp_path):
     assert records[1]["match"] == "exact"
     assert records[1]["num_ctx"] == SETTINGS.num_ctx
     assert records[1]["think"] is SETTINGS.think
+    assert records[1]["done_reason"] == "stop"
     assert records[1]["thinking_chars"] == 1200
     tail = records[1]["thinking_tail"]
     assert len(tail) == loop.THINKING_TAIL
@@ -165,6 +183,96 @@ def test_schema_error_is_retried_and_limited():
         loop.SCHEMA_ERROR
     }
     assert "JSON" in last_user_message(ollama.requests[1])
+
+
+def test_cut_reply_is_recorded_and_shortened(tmp_path):
+    ollama = FakeOllama(Cut(HALF), SOLUTION_01)
+    log = RunLog(tmp_path / "run.jsonl")
+
+    result = loop.run_issue(
+        SAMPLE, ISSUE_01, SETTINGS, ollama.client(),
+        RUNNER, log,
+    )
+
+    assert result.solved
+    outcomes = [a.outcome for a in result.attempts]
+    assert outcomes == [loop.LENGTH_LIMIT, loop.TESTS_PASSED]
+    detail = result.attempts[0].detail
+    assert "düşünme 1200" in detail
+    assert f"yanıt {len(HALF)} karakter" in detail
+    second = ollama.requests[1]
+    assert echoed_reply(second) == (
+        HALF[:loop.ECHO_LIMIT] + loop.CUT_MARK
+    )
+    assert "uzunluk sınırında" in last_user_message(second)
+    records = read_log(log.path)
+    assert records[0]["outcome"] == "length_limit"
+    assert [r["done_reason"] for r in records] == [
+        "length", "stop"
+    ]
+
+
+def test_cut_replies_do_not_fill_the_next_prompts():
+    ollama = FakeOllama(Cut(HALF), Cut(HALF), Cut(HALF))
+
+    result = loop.run_issue(
+        SAMPLE, ISSUE_01, SETTINGS, ollama.client(), RUNNER
+    )
+
+    assert [a.outcome for a in result.attempts] == [
+        loop.LENGTH_LIMIT
+    ] * 3
+    sizes = [
+        sum(len(m["content"]) for m in request["messages"])
+        for request in ollama.requests
+    ]
+    added = (
+        loop.ECHO_LIMIT + len(loop.CUT_MARK)
+        + len(loop.feedback(result.attempts[0]))
+    )
+    assert added < len(HALF) / 10
+    assert sizes[1] == sizes[0] + added
+    assert sizes[2] == sizes[0] + 2 * added
+
+
+def test_thinking_that_fills_the_context_is_length_limit():
+    ollama = FakeOllama(Cut(""), SOLUTION_01)
+
+    result = loop.run_issue(
+        SAMPLE, ISSUE_01, SETTINGS, ollama.client(), RUNNER
+    )
+
+    outcomes = [a.outcome for a in result.attempts]
+    assert outcomes == [loop.LENGTH_LIMIT, loop.TESTS_PASSED]
+    assert "yanıt 0 karakter" in result.attempts[0].detail
+    assert echoed_reply(ollama.requests[1]) == ""
+
+
+def test_cut_reply_that_still_parses_is_used():
+    whole = json.dumps(SOLUTION_01, ensure_ascii=False)
+    ollama = FakeOllama(Cut(whole + "\n" * 50))
+
+    result = loop.run_issue(
+        SAMPLE, ISSUE_01, SETTINGS, ollama.client(), RUNNER
+    )
+
+    assert [a.outcome for a in result.attempts] == [
+        loop.TESTS_PASSED
+    ]
+
+
+def test_long_unusable_reply_is_shortened():
+    junk = "tamam " * 1000
+    ollama = FakeOllama(junk, SOLUTION_01)
+
+    result = loop.run_issue(
+        SAMPLE, ISSUE_01, SETTINGS, ollama.client(), RUNNER
+    )
+
+    assert result.attempts[0].outcome == loop.SCHEMA_ERROR
+    assert echoed_reply(ollama.requests[1]) == (
+        junk[:loop.ECHO_LIMIT] + loop.CUT_MARK
+    )
 
 
 def test_model_error_stops_the_loop():
