@@ -2,6 +2,13 @@ name: measure
 
 # Modelleri ekran kartı olmayan GitHub makinelerinde ölçer.
 # Yalnızca elle başlatılır (Actions > measure > Run workflow).
+#
+# Her issue ayrı bir işte çalışır:
+#   - Bir makineyle bağlantı koparsa yalnızca o issue'nun kaydı
+#     kaybolur; "Re-run failed jobs" ile yalnızca o iş yinelenir.
+#   - İşler aynı anda çalışır. 10 issue tek işte, GitHub'ın 6
+#     saatlik iş sınırını aşabiliyor.
+# Sondaki "report" işi kayıtları birleştirir ve özeti yazar.
 
 on:
   workflow_dispatch:
@@ -23,7 +30,7 @@ on:
         default: '16384'
         required: true
       timeout_minutes:
-        description: 'İş başına süre sınırı (dakika)'
+        description: 'İş (issue) başına süre sınırı (dakika)'
         default: '180'
         required: true
       windows:
@@ -35,21 +42,54 @@ env:
   PYTHONUTF8: "1"
   APP: tr/uygulama-09-issue-dan-yamaya
   OLLAMA_VERSION: v0.40.25
-  ISSUES: ${{ inputs.issues }}
   PATCHER_TIMEOUT_SECONDS: ${{ inputs.model_timeout }}
   PATCHER_NUM_CTX: ${{ inputs.num_ctx }}
 
 jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      issues: ${{ steps.split.outputs.issues }}
+    env:
+      ISSUES: ${{ inputs.issues }}
+    steps:
+      - name: Split issue numbers
+        id: split
+        run: |
+          # "01 02 03" girdisini ["01","02","03"] listesine çevirir.
+          set -f  # girdideki * gibi karakterler dosya adına açılmasın
+          for n in $ISSUES; do
+            case "$n" in
+              [0-9][0-9]) ;;
+              *)
+                echo "::error::Geçersiz issue numarası: '$n' (ör. 01)"
+                exit 1
+                ;;
+            esac
+          done
+          list=$(jq -cn '$ARGS.positional | unique' --args $ISSUES)
+          if [ "$list" = "[]" ]; then
+            echo "::error::En az bir issue numarası verin (ör. 01 02)"
+            exit 1
+          fi
+          echo "issues=$list" >> "$GITHUB_OUTPUT"
+          echo "Issue listesi: $list"
+
   linux:
-    name: linux ${{ matrix.model }}
+    name: linux ${{ matrix.model }} issue-${{ matrix.issue }}
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(inputs.timeout_minutes) }}
     strategy:
       fail-fast: false
       matrix:
         model: ${{ fromJSON(inputs.models) }}
+        issue: ${{ fromJSON(needs.plan.outputs.issues) }}
     env:
       MODEL: ${{ matrix.model }}
+      ISSUE: ${{ matrix.issue }}
     defaults:
       run:
         working-directory: ${{ env.APP }}/python
@@ -77,39 +117,34 @@ jobs:
         run: time ollama pull "$MODEL"
       - name: Prepare names
         run: echo "SAFE=${MODEL//[:\/]/_}" >> "$GITHUB_ENV"
-      - name: Run issues
+      - name: Run issue
         run: |
-          for n in $ISSUES; do
-            echo "::group::issue-$n"
-            code=0
-            python -m patcher.attempt ../ornek-veri/depo \
-              "../ornek-veri/issues/issue-$n.md" \
-              --model "$MODEL" --log "runs/linux-$SAFE.jsonl" \
-              || code=$?
-            echo "::endgroup::"
-            # 1: çözülemedi (ölçümün bir sonucu), 2: model ya da
-            # test çalıştırıcı hatası (ölçüm eksik kaldı)
-            if [ "$code" = 2 ]; then
-              echo "::warning::issue-$n: model ya da test hatası"
-            fi
-          done
-      - name: Summary
+          code=0
+          python -m patcher.attempt ../ornek-veri/depo \
+            "../ornek-veri/issues/issue-$ISSUE.md" \
+            --model "$MODEL" \
+            --log "runs/linux-$SAFE-issue-$ISSUE.jsonl" \
+            || code=$?
+          # 1: çözülemedi (ölçümün bir sonucu), 2: model ya da
+          # test çalıştırıcı hatası (ölçüm eksik kaldı)
+          if [ "$code" = 2 ]; then
+            echo "::warning::issue-$ISSUE: model ya da test hatası"
+          fi
+      - name: Memory
         if: always()
-        run: |
-          python -m patcher.summary "runs/linux-$SAFE.jsonl" \
-            --title "Linux, Docker'lı tam döngü" \
-            >> "$GITHUB_STEP_SUMMARY"
-          free -m
+        run: free -m
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: runs-linux-${{ env.SAFE }}
+          name: runs-linux-${{ env.SAFE }}-issue-${{ matrix.issue }}
+          overwrite: true
           path: |
             ${{ env.APP }}/python/runs/
             ${{ env.APP }}/python/ollama.log
 
   windows:
-    name: windows ${{ matrix.model }}
+    name: windows ${{ matrix.model }} issue-${{ matrix.issue }}
+    needs: plan
     if: inputs.windows
     runs-on: windows-latest
     timeout-minutes: ${{ fromJSON(inputs.timeout_minutes) }}
@@ -117,8 +152,10 @@ jobs:
       fail-fast: false
       matrix:
         model: ${{ fromJSON(inputs.models) }}
+        issue: ${{ fromJSON(needs.plan.outputs.issues) }}
     env:
       MODEL: ${{ matrix.model }}
+      ISSUE: ${{ matrix.issue }}
     defaults:
       run:
         shell: pwsh
@@ -151,24 +188,73 @@ jobs:
           "SAFE=$safe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Response time only
         run: |
-          foreach ($n in -split $env:ISSUES) {
-            python -m patcher.attempt ../ornek-veri/depo `
-              "../ornek-veri/issues/issue-$n.md" `
-              --model $env:MODEL --no-tests `
-              --log "runs/windows-$env:SAFE.jsonl"
-            if ($LASTEXITCODE -eq 2) {
-              "::warning::issue-${n}: model hatası"
-            }
+          python -m patcher.attempt ../ornek-veri/depo `
+            "../ornek-veri/issues/issue-${env:ISSUE}.md" `
+            --model $env:MODEL --no-tests `
+            --log "runs/windows-${env:SAFE}-issue-${env:ISSUE}.jsonl"
+          if ($LASTEXITCODE -eq 2) {
+            "::warning::issue-${env:ISSUE}: model hatası"
           }
           exit 0
-      - name: Summary
-        if: always()
-        run: |
-          python -m patcher.summary "runs/windows-$env:SAFE.jsonl" `
-            --title "Windows, yalnızca yanıt süresi" `
-            >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: runs-windows-${{ env.SAFE }}
+          name: runs-windows-${{ env.SAFE }}-issue-${{ matrix.issue }}
+          overwrite: true
           path: ${{ env.APP }}/python/runs/
+
+  report:
+    name: report
+    needs: [plan, linux, windows]
+    # İşlerden biri düşse ya da Windows kapalı olsa da çalışır.
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ${{ env.APP }}/python
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: runs-*
+          path: artifacts
+      - name: Merge records
+        run: |
+          # Issue başına kayıtları sistem ve model başına tek
+          # dosyada toplar: merged/linux-<model>.jsonl
+          mkdir -p "$GITHUB_WORKSPACE/artifacts" merged
+          find "$GITHUB_WORKSPACE/artifacts" -name '*-issue-*.jsonl' \
+            | sort | while read -r file; do
+              name=$(basename "$file")
+              cat "$file" >> "merged/${name%-issue-*}.jsonl"
+            done
+          wc -l merged/*.jsonl || echo "Kayıt bulunamadı."
+      - name: Summary
+        run: |
+          # patcher.summary yalnızca standart kitaplığı kullanır;
+          # paketi kurmaya gerek yoktur.
+          found=0
+          for system in linux windows; do
+            files=(merged/$system-*.jsonl)
+            [ -e "${files[0]}" ] || continue
+            found=1
+            case "$system" in
+              linux) title="Linux, Docker'lı tam döngü" ;;
+              *) title="Windows, yalnızca yanıt süresi" ;;
+            esac
+            python -m patcher.summary "${files[@]}" \
+              --title "$title" >> "$GITHUB_STEP_SUMMARY"
+          done
+          if [ "$found" = 0 ]; then
+            echo "Kayıt bulunamadı." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: all-runs
+          overwrite: true
+          if-no-files-found: ignore
+          path: ${{ env.APP }}/python/merged/
