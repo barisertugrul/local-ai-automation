@@ -51,7 +51,10 @@ PATCH_ERROR = "patch_error"
 TESTS_FAILED = "tests_failed"
 TESTS_PASSED = "tests_passed"
 MODEL_ERROR = "model_error"
+RUNNER_ERROR = "runner_error"  # testler çalıştırılamadı
 NOT_TESTED = "not_tested"  # yalnızca yanıt süresi ölçülürken
+# Bu sonuçlardan sonra yeniden denenmez.
+FINAL = (TESTS_PASSED, NOT_TESTED, MODEL_ERROR, RUNNER_ERROR)
 
 # Kayda yazılan düşünme metninin sonu (karakter). Düşünme
 # tekrara girdiyse bu kısımda görünür.
@@ -192,7 +195,14 @@ def evaluate(
             return Attempt(
                 0, NOT_TESTED, "", proposal, diff, match=match
             )
-        result = runner(work, test_targets(issue))
+        try:
+            result = runner(work, test_targets(issue))
+        except RunnerError as error:
+            # Deneme kaydedilir; modelin yanıtı kaybolmaz.
+            return Attempt(
+                0, RUNNER_ERROR, str(error), proposal, diff,
+                match=match,
+            )
     outcome = TESTS_PASSED if result.passed else TESTS_FAILED
     detail = "" if result.passed else result.output
     return Attempt(
@@ -242,9 +252,7 @@ def run_issue(
                 settings, issue, files, prompt_chars,
                 reply, attempt, runner,
             ))
-        if attempt.outcome in (
-            TESTS_PASSED, NOT_TESTED, MODEL_ERROR
-        ):
+        if attempt.outcome in FINAL:
             break
         messages.append(
             {"role": "user", "content": feedback(attempt)}
@@ -336,9 +344,6 @@ def main() -> int:
         result = run_issue(
             args.repo, args.issue, settings, client, runner, log
         )
-    except RunnerError as error:
-        print(error)
-        return 2
     finally:
         client.close()
 
@@ -350,7 +355,9 @@ def main() -> int:
     last = result.attempts[-1]
     if last.diff:
         print("\nSon fark:\n" + last.diff)
-    if last.outcome == MODEL_ERROR:
+    if last.outcome == RUNNER_ERROR:
+        print("\n" + last.detail)
+    if last.outcome in (MODEL_ERROR, RUNNER_ERROR):
         return 2
     if last.outcome == NOT_TESTED:
         print("Sonuç: test çalıştırılmadı")
@@ -372,7 +379,9 @@ def _describe(attempt: Attempt) -> str:
     if attempt.match == INDENT:
         times += ", girinti düzeltildi"
     line = f"Deneme {attempt.number}: {attempt.outcome} ({times})"
-    if attempt.detail and attempt.outcome != TESTS_FAILED:
+    # Test çıktısı uzundur; çalıştırma hatasını main() yazar.
+    quiet = (TESTS_FAILED, RUNNER_ERROR)
+    if attempt.detail and attempt.outcome not in quiet:
         line += "\n  " + attempt.detail.splitlines()[0]
     return line
 
