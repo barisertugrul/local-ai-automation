@@ -15,6 +15,9 @@ from patcher.patch import PatchProposal
 from patcher.settings import Settings
 
 NANOSECONDS = 1_000_000_000
+# Bağlam penceresi dolunca Ollama üretimi yarıda keser ve
+# done_reason alanına bunu yazar. Olağan bitişte "stop" yazar.
+LENGTH = "length"
 
 
 class ModelError(Exception):
@@ -53,6 +56,16 @@ class ModelReply:
     total_seconds: float | None
     load_seconds: float | None
     thinking: str = ""  # düşünen modellerde yanıttan önceki metin
+    done_reason: str | None = None  # üretimin bitiş nedeni
+
+    @property
+    def cut_off(self) -> bool:
+        """Yanıt uzunluk sınırında kesildiyse True verir.
+
+        İstem, düşünme ve yanıt birlikte bağlam penceresine
+        sığmamıştır.
+        """
+        return self.done_reason == LENGTH
 
 
 def make_client(
@@ -130,6 +143,7 @@ def chat(
     return ModelReply(
         content=message.get("content", ""),
         thinking=message.get("thinking") or "",
+        done_reason=data.get("done_reason"),
         prompt_tokens=data.get("prompt_eval_count"),
         output_tokens=data.get("eval_count"),
         total_seconds=_seconds(data.get("total_duration")),

@@ -22,12 +22,15 @@ GOOD = {
 }
 
 
-def ollama_reply(content: str) -> dict:
+def ollama_reply(
+    content: str, done_reason: str | None = "stop"
+) -> dict:
     return {
         "message": {
             "role": "assistant", "content": content,
             "thinking": "Önce fines.py dosyasına bakayım.",
         },
+        "done_reason": done_reason,
         "prompt_eval_count": 120,
         "eval_count": 30,
         "total_duration": 2_500_000_000,
@@ -68,6 +71,26 @@ def test_valid_reply_becomes_proposal_with_metrics():
         "seed": 42, "num_ctx": 8192,
     }
     assert reply.thinking.startswith("Önce fines.py")
+    assert reply.done_reason == "stop"
+    assert reply.cut_off is False
+
+
+@pytest.mark.parametrize("done_reason, cut_off", [
+    ("length", True), ("stop", False), (None, False),
+])
+def test_length_limit_is_reported(done_reason, cut_off):
+    half = '{"file": "library/fines.py", "old": "    ret'
+
+    def handler(request):
+        return httpx.Response(
+            200, json=ollama_reply(half, done_reason)
+        )
+
+    reply = chat(fake_ollama(handler), SETTINGS, MESSAGES)
+
+    assert reply.content == half
+    assert reply.done_reason == done_reason
+    assert reply.cut_off is cut_off
 
 
 def test_broken_json_is_schema_error():

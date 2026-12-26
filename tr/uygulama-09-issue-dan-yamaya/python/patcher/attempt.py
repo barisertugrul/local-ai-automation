@@ -3,7 +3,9 @@
 arama -> model -> öneri denetimi -> kopyaya uygulama -> testler
 
 Başarısız denemede hata, konuşmaya yeni bir kullanıcı mesajı
-olarak eklenir ve model yeniden denenir. Test kodu modele
+olarak eklenir ve model yeniden denenir. Öneriye çevrilemeyen
+yanıtın yalnızca başı konuşmada kalır; tamamı kalırsa uzun bir
+yanıt sonraki denemelerin bağlamını doldurur. Test kodu modele
 gösterilmez; yalnızca kırpılmış hata çıktısı gider. Her öneri
 deponun ilk hâline uygulanır, öneriler üst üste binmez.
 """
@@ -20,6 +22,7 @@ import httpx
 from patcher.memory import available_gb, model_memory_gb
 from patcher.model import (
     ModelError,
+    ModelReply,
     SchemaError,
     chat,
     make_client,
@@ -43,6 +46,7 @@ from patcher.test_runner import (
 )
 
 SCHEMA_ERROR = "schema_error"
+LENGTH_LIMIT = "length_limit"  # yanıt uzunluk sınırında kesildi
 PATCH_ERROR = "patch_error"
 TESTS_FAILED = "tests_failed"
 TESTS_PASSED = "tests_passed"
@@ -52,6 +56,9 @@ NOT_TESTED = "not_tested"  # yalnızca yanıt süresi ölçülürken
 # Kayda yazılan düşünme metninin sonu (karakter). Düşünme
 # tekrara girdiyse bu kısımda görünür.
 THINKING_TAIL = 500
+# Öneriye çevrilemeyen yanıtın konuşmada kalan başı (karakter)
+ECHO_LIMIT = 500
+CUT_MARK = "\n[... kısaltıldı]"
 
 Runner = Callable[[Path, list[str]], TestResult]
 
@@ -116,6 +123,12 @@ def feedback(attempt: Attempt) -> str:
             f"Yanıtın kullanılamadı: {attempt.detail}\n"
             "Aynı kurallarla yeni bir yanıt ver."
         )
+    if attempt.outcome == LENGTH_LIMIT:
+        return (
+            "Yanıtın uzunluk sınırında kesildi. Daha kısa "
+            'düşün; "old" ve "new" alanlarına yalnızca '
+            "değişen satırları yaz."
+        )
     if attempt.outcome == PATCH_ERROR:
         return (
             f"Önerin uygulanamadı: {attempt.detail}\n"
@@ -130,8 +143,32 @@ def feedback(attempt: Attempt) -> str:
     )
 
 
+def cut_detail(reply: ModelReply) -> str:
+    """Kesilen yanıtta uzunluğun nereye gittiğini yazar."""
+    return (
+        "Yanıt uzunluk sınırında kesildi (düşünme "
+        f"{len(reply.thinking)}, yanıt {len(reply.content)} "
+        "karakter)."
+    )
+
+
+def echo(reply: ModelReply, attempt: Attempt) -> str:
+    """Yanıtın konuşmaya eklenecek hâlini verir.
+
+    Öneriye çevrilen yanıt olduğu gibi eklenir: model neyi
+    önerdiğini görmelidir. Çevrilemeyen yanıtın yalnızca başı
+    eklenir.
+    """
+    content = reply.content
+    if attempt.proposal is not None:
+        return content
+    if len(content) <= ECHO_LIMIT:
+        return content
+    return content[:ECHO_LIMIT] + CUT_MARK
+
+
 def evaluate(
-    repo: Path, content: str, issue: int,
+    repo: Path, reply: ModelReply, issue: int,
     runner: Runner | None,
 ) -> Attempt:
     """Model yanıtını denetler, uygular ve test eder.
@@ -139,8 +176,10 @@ def evaluate(
     runner None ise testler çalıştırılmaz.
     """
     try:
-        proposal = parse_reply(content)
+        proposal = parse_reply(reply.content)
     except SchemaError as error:
+        if reply.cut_off:
+            return Attempt(0, LENGTH_LIMIT, cut_detail(reply))
         return Attempt(0, SCHEMA_ERROR, str(error))
     with tempfile.TemporaryDirectory() as tmp:
         work = copy_repo(repo, Path(tmp) / "repo")
@@ -187,15 +226,14 @@ def run_issue(
             # Model hâlâ bellekteyken ölçülür.
             free_after = available_gb()
             model_gb = model_memory_gb(client, settings.model)
-            messages.append(
-                {"role": "assistant", "content": reply.content}
-            )
-            attempt = evaluate(
-                repo, reply.content, issue, runner
-            )
+            attempt = evaluate(repo, reply, issue, runner)
             attempt.number = number
             attempt.free_gb_after = free_after
             attempt.model_gb = model_gb
+            messages.append({
+                "role": "assistant",
+                "content": echo(reply, attempt),
+            })
         attempt.free_gb_before = free_before
         attempt.model_seconds = model_seconds
         result.attempts.append(attempt)
@@ -255,6 +293,7 @@ def _record(
         "match": attempt.match,
         "outcome": attempt.outcome,
         "detail": attempt.detail,
+        "done_reason": reply and reply.done_reason,
         "thinking_chars": reply and len(reply.thinking),
         "thinking_tail": reply and reply.thinking[-THINKING_TAIL:],
     }
