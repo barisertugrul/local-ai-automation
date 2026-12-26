@@ -27,6 +27,13 @@ OUTPUT_LIMIT = 4000  # modele gidecek çıktının en çok uzunluğu
 
 PYTEST_PASSED = 0
 PYTEST_FAILED = 1
+# Testler toplanamadı: yama söz dizimini ya da bir import'u
+# bozduysa pytest testleri içe aktaramaz ve 2 koduyla çıkar.
+PYTEST_INTERRUPTED = 2
+# Bu kodlar test sonucudur; ötekiler çalıştırma hatasıdır.
+TEST_OUTCOMES = (
+    PYTEST_PASSED, PYTEST_FAILED, PYTEST_INTERRUPTED
+)
 
 
 class RunnerError(Exception):
@@ -191,9 +198,13 @@ def _copy(repo: Path, tmp: Path) -> Path:
 def _result(
     result: subprocess.CompletedProcess, seconds: float,
 ) -> TestResult:
-    """pytest çıkış kodunu TestResult'a çevirir."""
+    """pytest çıkış kodunu TestResult'a çevirir.
+
+    Toplanamayan testler de başarısız sonuçtur: hata çıktısı
+    modele gösterilir, model yamasını düzeltebilir.
+    """
     output = _decode(result.stdout + result.stderr)
-    if result.returncode not in (PYTEST_PASSED, PYTEST_FAILED):
+    if result.returncode not in TEST_OUTCOMES:
         raise RunnerError(
             f"Testler çalıştırılamadı (kod {result.returncode}):"
             f"\n{_trim(output)}"

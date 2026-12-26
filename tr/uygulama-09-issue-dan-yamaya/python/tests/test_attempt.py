@@ -23,6 +23,8 @@ SOLUTION_01 = {
 }
 WRONG_OLD = dict(SOLUTION_01, old="    return gun + 1")
 SETTINGS = Settings(model="sahte:1b", max_attempts=3)
+# Uygulanan ama dosyanın söz dizimini bozan bir öneri
+BROKEN_SYNTAX = dict(SOLUTION_01, new="    return diff +")
 # "old" alanı bitmeden kesilmiş, uzun bir yanıt
 HALF = '{"file": "library/fines.py", "old": "' + "x = 1 " * 2000
 
@@ -326,6 +328,55 @@ def test_local_runner_retries_with_test_output(tmp_path):
     assert "test_delay" in last_user_message(ollama.requests[1])
     records = read_log(log.path)
     assert {r["runner"] for r in records} == {"local"}
+
+
+@pytest.mark.parametrize("runner", [
+    test_runner.run_tests_local,
+    pytest.param(
+        test_runner.run_tests,
+        marks=pytest.mark.skipif(
+            not docker_ready(), reason="Docker çalışmıyor"
+        ),
+    ),
+])
+def test_patch_that_breaks_syntax_is_retried(runner, tmp_path):
+    ollama = FakeOllama(BROKEN_SYNTAX, SOLUTION_01)
+    log = RunLog(tmp_path / "run.jsonl")
+
+    result = loop.run_issue(
+        SAMPLE, ISSUE_01, SETTINGS, ollama.client(), runner, log
+    )
+
+    assert result.solved
+    outcomes = [a.outcome for a in result.attempts]
+    assert outcomes == [loop.TESTS_FAILED, loop.TESTS_PASSED]
+    second_prompt = last_user_message(ollama.requests[1])
+    assert "SyntaxError" in second_prompt
+    assert len(read_log(log.path)) == 2
+
+
+def test_runner_error_is_recorded_and_stops_the_loop(tmp_path):
+    def broken_runner(work, targets):
+        raise test_runner.RunnerError("Docker çalışmıyor.")
+
+    ollama = FakeOllama(SOLUTION_01, SOLUTION_01)
+    log = RunLog(tmp_path / "run.jsonl")
+
+    result = loop.run_issue(
+        SAMPLE, ISSUE_01, SETTINGS, ollama.client(),
+        broken_runner, log,
+    )
+
+    assert not result.solved
+    assert [a.outcome for a in result.attempts] == [
+        loop.RUNNER_ERROR
+    ]
+    assert len(ollama.requests) == 1
+    [record] = read_log(log.path)
+    assert record["outcome"] == "runner_error"
+    assert record["detail"] == "Docker çalışmıyor."
+    assert record["proposal"]["file"] == "library/fines.py"
+    assert record["runner"] == "broken_runner"
 
 
 @pytest.mark.parametrize("runner, name", [

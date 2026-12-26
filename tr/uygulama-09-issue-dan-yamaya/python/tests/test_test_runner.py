@@ -10,6 +10,22 @@ from patcher.test_runner import (
 )
 
 SAMPLE = Path(__file__).resolve().parents[2] / "ornek-veri" / "depo"
+# first() gövdesiz kaldı: modül içe aktarılamaz
+BROKEN_MODULE = "def first():\n\ndef second():\n    return 2\n"
+TEST_MODULE = (
+    "from lib import second\n\n\n"
+    "def test_second():\n"
+    "    assert second() == 2\n"
+)
+
+
+def broken_repo(path: Path) -> Path:
+    """Söz dizimi bozuk bir modül ve onu kullanan bir test."""
+    (path / "lib.py").write_text(BROKEN_MODULE, encoding="utf-8")
+    (path / "test_lib.py").write_text(
+        TEST_MODULE, encoding="utf-8"
+    )
+    return path
 
 
 def test_container_has_no_network_and_is_limited():
@@ -64,6 +80,14 @@ def test_original_repo_is_not_changed(tmp_path):
     assert before == after
 
 
+@needs_docker
+def test_broken_module_fails_in_container(tmp_path):
+    result = run_tests(broken_repo(tmp_path))
+    assert not result.passed
+    assert result.exit_code == 2
+    assert "IndentationError" in result.output
+
+
 def test_core_tests_pass_locally():
     result = run_tests_local(SAMPLE, ["tests/core"])
     assert result.passed, result.output
@@ -76,6 +100,18 @@ def test_buggy_code_fails_locally():
     assert not result.passed
     assert result.exit_code == 1
     assert "test_delay_starts_after_due_date" in result.output
+
+
+def test_broken_module_fails_locally(tmp_path):
+    result = run_tests_local(broken_repo(tmp_path))
+    assert not result.passed
+    assert result.exit_code == 2
+    assert "IndentationError" in result.output
+
+
+def test_missing_test_file_is_runner_error():
+    with pytest.raises(test_runner.RunnerError, match="kod 4"):
+        run_tests_local(SAMPLE, ["tests/yok.py"])
 
 
 def test_local_run_does_not_change_repo():
