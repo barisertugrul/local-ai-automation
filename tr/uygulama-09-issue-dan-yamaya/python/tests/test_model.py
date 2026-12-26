@@ -153,16 +153,19 @@ def test_environment_overrides_model_and_url(tmp_path):
         "PATCHER_OLLAMA_URL": "http://ollama:11434",
         "PATCHER_TIMEOUT_SECONDS": "1800",
         "PATCHER_NUM_CTX": "16384",
+        "PATCHER_SEED": "7",
     }
     settings = load_settings(path, env)
     assert settings.model == "b:2b"
     assert settings.ollama_url == "http://ollama:11434"
     assert settings.timeout_seconds == 1800
     assert settings.num_ctx == 16384
+    assert settings.seed == 7
 
 
 @pytest.mark.parametrize("name", [
     "PATCHER_TIMEOUT_SECONDS", "PATCHER_NUM_CTX",
+    "PATCHER_SEED",
 ])
 @pytest.mark.parametrize("value", ["0", "-5", "30dk"])
 def test_bad_integer_is_reported(tmp_path, name, value):

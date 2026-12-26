@@ -129,6 +129,7 @@ def test_second_attempt_fixes_the_issue(tmp_path):
     assert records[1]["match"] == "exact"
     assert records[1]["num_ctx"] == SETTINGS.num_ctx
     assert records[1]["think"] is SETTINGS.think
+    assert records[1]["seed"] == SETTINGS.seed
     assert records[1]["done_reason"] == "stop"
     assert records[1]["thinking_chars"] == 1200
     tail = records[1]["thinking_tail"]

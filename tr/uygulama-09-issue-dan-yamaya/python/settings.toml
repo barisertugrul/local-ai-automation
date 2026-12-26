@@ -5,6 +5,7 @@
 #   PATCHER_TIMEOUT_SECONDS -> timeout_seconds
 #   PATCHER_NUM_CTX -> num_ctx
 #   PATCHER_THINK -> think (true ya da false)
+#   PATCHER_SEED -> seed
 
 model = "qwen3.5:2b"
 ollama_url = "http://localhost:11434"
