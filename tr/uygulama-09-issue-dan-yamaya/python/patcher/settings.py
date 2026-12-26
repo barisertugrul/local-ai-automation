@@ -1,8 +1,8 @@
 """Ayarları settings.toml dosyasından okur.
 
-Model adı, Ollama adresi, yanıt süresi sınırı ve bağlam
-penceresi ortam değişkeniyle değiştirilebilir. GitHub
-Actions'ta farklı modeller ve ayarlar bu yolla denenir.
+Model adı, Ollama adresi, yanıt süresi sınırı, bağlam
+penceresi ve düşünme ortam değişkeniyle değiştirilebilir.
+GitHub Actions'ta farklı modeller ve ayarlar bu yolla denenir.
 """
 
 import os
@@ -15,11 +15,14 @@ SETTINGS_FILE = (
 )
 ENV_MODEL = "PATCHER_MODEL"
 ENV_OLLAMA_URL = "PATCHER_OLLAMA_URL"
+ENV_THINK = "PATCHER_THINK"
 # Tam sayı ayarlar: ortam değişkeni -> ayar adı
 ENV_INTEGERS = {
     "PATCHER_TIMEOUT_SECONDS": "timeout_seconds",
     "PATCHER_NUM_CTX": "num_ctx",
 }
+# Açık/kapalı bir ayarın ortam değişkenindeki yazımı
+BOOLEANS = {"true": True, "false": False}
 
 
 @dataclass(frozen=True)
@@ -58,6 +61,13 @@ def load_settings(
                 f"{name} pozitif bir tam sayı olmalı: {value!r}"
             )
         data[key] = int(value)
+    think = env.get(ENV_THINK)
+    if think:
+        if think.lower() not in BOOLEANS:
+            raise ValueError(
+                f"{ENV_THINK} true ya da false olmalı: {think!r}"
+            )
+        data["think"] = BOOLEANS[think.lower()]
     known = Settings.__dataclass_fields__
     unknown = sorted(set(data) - set(known))
     if unknown:

@@ -75,6 +75,21 @@ def test_valid_reply_becomes_proposal_with_metrics():
     assert reply.cut_off is False
 
 
+def test_thinking_off_is_sent_to_ollama():
+    seen = {}
+
+    def handler(request):
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(
+            200, json=ollama_reply(json.dumps(GOOD))
+        )
+
+    settings = Settings(model="deneme:1b", think=False)
+    chat(fake_ollama(handler), settings, MESSAGES)
+
+    assert seen["body"]["think"] is False
+
+
 @pytest.mark.parametrize("done_reason, cut_off", [
     ("length", True), ("stop", False), (None, False),
 ])
@@ -155,6 +170,32 @@ def test_bad_integer_is_reported(tmp_path, name, value):
     path.write_text('model = "a:1b"\n', encoding="utf-8")
     env = {name: value}
     with pytest.raises(ValueError, match="pozitif"):
+        load_settings(path, env)
+
+
+@pytest.mark.parametrize("in_file, value, expected", [
+    ("true", "false", False),
+    ("false", "true", True),
+    ("true", "False", False),
+    ("false", "", False),  # boş değişken dosyadaki ayarı bırakır
+])
+def test_environment_overrides_thinking(
+    tmp_path, in_file, value, expected
+):
+    path = tmp_path / "settings.toml"
+    path.write_text(
+        f'model = "a:1b"\nthink = {in_file}\n', encoding="utf-8"
+    )
+    settings = load_settings(path, {"PATCHER_THINK": value})
+    assert settings.think is expected
+
+
+@pytest.mark.parametrize("value", ["0", "off", "kapalı"])
+def test_bad_thinking_value_is_reported(tmp_path, value):
+    path = tmp_path / "settings.toml"
+    path.write_text('model = "a:1b"\n', encoding="utf-8")
+    env = {"PATCHER_THINK": value}
+    with pytest.raises(ValueError, match="true ya da false"):
         load_settings(path, env)
 
 
