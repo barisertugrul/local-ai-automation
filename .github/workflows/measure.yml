@@ -29,6 +29,10 @@ on:
         description: 'Bağlam penceresi (token)'
         default: '16384'
         required: true
+      think:
+        description: 'Düşünme (kapalıyken model doğrudan yanıt verir)'
+        type: boolean
+        default: true
       timeout_minutes:
         description: 'İş (issue) başına süre sınırı (dakika)'
         default: '180'
@@ -44,6 +48,7 @@ env:
   OLLAMA_VERSION: v0.40.25
   PATCHER_TIMEOUT_SECONDS: ${{ inputs.model_timeout }}
   PATCHER_NUM_CTX: ${{ inputs.num_ctx }}
+  PATCHER_THINK: ${{ inputs.think }}
 
 jobs:
   plan:
