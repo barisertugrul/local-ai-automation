@@ -20,12 +20,19 @@ TEST_MODULE = (
 
 
 def broken_repo(path: Path) -> Path:
-    """Söz dizimi bozuk bir modül ve onu kullanan bir test."""
-    (path / "lib.py").write_text(BROKEN_MODULE, encoding="utf-8")
-    (path / "test_lib.py").write_text(
+    """Söz dizimi bozuk bir modül ve onu kullanan bir test.
+
+    pytest'in geçici klasörü yalnızca sahibine açıktır;
+    konteynerdeki kullanıcı okuyabilsin diye depo, olağan
+    izinlerle açılan bir alt klasöre kurulur.
+    """
+    repo = path / "repo"
+    repo.mkdir()
+    (repo / "lib.py").write_text(BROKEN_MODULE, encoding="utf-8")
+    (repo / "test_lib.py").write_text(
         TEST_MODULE, encoding="utf-8"
     )
-    return path
+    return repo
 
 
 def test_container_has_no_network_and_is_limited():
