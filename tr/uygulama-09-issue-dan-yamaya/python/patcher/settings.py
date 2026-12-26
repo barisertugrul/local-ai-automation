@@ -1,7 +1,7 @@
 """Ayarları settings.toml dosyasından okur.
 
 Model adı, Ollama adresi, yanıt süresi sınırı, bağlam
-penceresi ve düşünme ortam değişkeniyle değiştirilebilir.
+penceresi, düşünme ve seed ortam değişkeniyle değiştirilebilir.
 GitHub Actions'ta farklı modeller ve ayarlar bu yolla denenir.
 """
 
@@ -20,6 +20,7 @@ ENV_THINK = "PATCHER_THINK"
 ENV_INTEGERS = {
     "PATCHER_TIMEOUT_SECONDS": "timeout_seconds",
     "PATCHER_NUM_CTX": "num_ctx",
+    "PATCHER_SEED": "seed",
 }
 # Açık/kapalı bir ayarın ortam değişkenindeki yazımı
 BOOLEANS = {"true": True, "false": False}

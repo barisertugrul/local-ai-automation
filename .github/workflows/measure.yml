@@ -33,6 +33,10 @@ on:
         description: 'Düşünme (kapalıyken model doğrudan yanıt verir)'
         type: boolean
         default: true
+      seed:
+        description: 'Örnekleme seed değeri (pozitif tam sayı)'
+        default: '42'
+        required: true
       timeout_minutes:
         description: 'İş (issue) başına süre sınırı (dakika)'
         default: '180'
@@ -49,6 +53,7 @@ env:
   PATCHER_TIMEOUT_SECONDS: ${{ inputs.model_timeout }}
   PATCHER_NUM_CTX: ${{ inputs.num_ctx }}
   PATCHER_THINK: ${{ inputs.think }}
+  PATCHER_SEED: ${{ inputs.seed }}
 
 jobs:
   plan:

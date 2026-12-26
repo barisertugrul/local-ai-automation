@@ -282,6 +282,7 @@ def _record(
         "num_ctx": settings.num_ctx,
         "think": settings.think,
         "temperature": settings.temperature,
+        "seed": settings.seed,
         "issue": issue,
         "attempt": attempt.number,
         "files": files,
