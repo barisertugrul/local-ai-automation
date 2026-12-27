@@ -15,8 +15,8 @@ ollama_url = "http://localhost:11434"
 # yetmiyor. Pencere küçüldükçe model daha az bellek ayırır.
 num_ctx = 8192
 # Düşünen modellerde (qwen3.5 gibi) yanıttan önceki düşünme
-# çıktısı. Kapatınca yanıt çok hızlanıyor ama küçük modeller
-# doğru yama üretemiyor.
+# çıktısı. Kapatınca yanıt onlarca kat hızlanıyor; qwen3.5:2b
+# ölçümlerinde çözülen issue sayısında fark gösterilemedi.
 think = true
 # Örnekleme. Düşünen modellerde temperature 0 (hep en olası
 # token) düşünmeyi sonsuz tekrara sokabiliyor; Qwen'in önerdiği
@@ -34,5 +34,5 @@ max_attempts = 3
 
 # Modele tamamı verilecek en çok dosya sayısı
 context_files = 2
-# Dosyaların toplam karakter sınırı
+# Dosyaların ve sınıf tanımlarının toplam karakter sınırı
 context_chars = 12000
