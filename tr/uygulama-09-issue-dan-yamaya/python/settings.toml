@@ -15,9 +15,9 @@ ollama_url = "http://localhost:11434"
 # yetmiyor. Pencere küçüldükçe model daha az bellek ayırır.
 num_ctx = 8192
 # Düşünen modellerde (qwen3.5 gibi) yanıttan önceki düşünme
-# çıktısı. Kapatınca yanıt onlarca kat hızlanıyor; qwen3.5:2b
-# ölçümlerinde çözülen issue sayısında fark gösterilemedi.
-think = true
+# çıktısı. qwen3.5:2b ölçümlerinde açıkken yanıt onlarca kat
+# yavaşladı; çözülen issue sayısında fark gösterilemedi.
+think = false
 # Örnekleme. Düşünen modellerde temperature 0 (hep en olası
 # token) düşünmeyi sonsuz tekrara sokabiliyor; Qwen'in önerdiği
 # değerler kullanılıyor. seed sabit: aynı makinede aynı istem

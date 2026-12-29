@@ -32,7 +32,7 @@ on:
       think:
         description: 'Düşünme (kapalıyken model doğrudan yanıt verir)'
         type: boolean
-        default: true
+        default: false
       seed:
         description: 'Örnekleme seed değeri (pozitif tam sayı)'
         default: '42'
