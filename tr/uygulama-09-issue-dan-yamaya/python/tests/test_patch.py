@@ -6,6 +6,7 @@ import pytest
 from patcher.patch import (
     EXACT,
     INDENT,
+    QUOTES,
     PatchError,
     PatchProposal,
     apply_patch,
@@ -190,3 +191,119 @@ def test_blank_line_only_change_is_refused(repo):
                 new="    return 0\n\n    return diff + 1",
             ),
         )
+
+
+# Actions ölçümünde gemma4:12b'nin verdiği metin: belge metnini
+# kapatan üç tırnaktan yalnızca biri yazılmış.
+QUOTE_OLD = (
+    "def return_to_shelf(book: Book) -> None:\n"
+    '    """Raftaki sayıyı bir artırır."\n'
+    "    book.on_shelf += 1"
+)
+QUOTE_NEW = (
+    "def return_to_shelf(book: Book) -> None:\n"
+    '    """Raftaki sayıyı bir artırır."\n'
+    "    if book.on_shelf + 1 > book.total:\n"
+    '        raise StockError(f"Rafta zaten tam sayı var: '
+    '{book.title}")\n'
+    "    book.on_shelf += 1"
+)
+
+
+def with_quotes(text):
+    """Tırnağı eksik satırı dosyadaki hâliyle verir."""
+    return text.replace('artırır."', 'artırır."""')
+
+
+def stock_patch(old=QUOTE_OLD, new=QUOTE_NEW):
+    return proposal(file="library/stock.py", old=old, new=new)
+
+
+def test_missing_closing_quotes_are_restored(repo):
+    path = repo / "library/stock.py"
+    before = path.read_text(encoding="utf-8")
+    applied = apply_patch(repo, stock_patch())
+    assert applied.match == QUOTES
+    after = path.read_text(encoding="utf-8")
+    assert after == before.replace(
+        with_quotes(QUOTE_OLD), with_quotes(QUOTE_NEW)
+    )
+
+
+def test_short_closing_line_is_restored(repo):
+    # qwen3.5:2b ölçümünde görülen kayma: kendi satırındaki
+    # kapanış tırnakları iki tane yazılmış.
+    old = (
+        '    """Gecikme gününe göre cezayı hesaplar.\n'
+        "\n"
+        "    Ceza, tavan tutarı aşmaz.\n"
+        '    ""\n'
+        "    if days <= 0:\n"
+        "        return 0\n"
+        "    return max(days * DAILY_FINE, FINE_CAP)"
+    )
+    path = repo / "library/fines.py"
+    before = path.read_text(encoding="utf-8")
+    patch = proposal(old=old, new=old.replace("max(", "min("))
+    assert apply_patch(repo, patch).match == QUOTES
+    after = path.read_text(encoding="utf-8")
+    assert after == before.replace("max(", "min(")
+
+
+def test_quote_slip_with_shifted_indent_is_fixed(repo):
+    def shifted(text):
+        return "\n".join("    " + x for x in text.split("\n"))
+
+    path = repo / "library/stock.py"
+    before = path.read_text(encoding="utf-8")
+    patch = stock_patch(shifted(QUOTE_OLD), shifted(QUOTE_NEW))
+    assert apply_patch(repo, patch).match == QUOTES
+    after = path.read_text(encoding="utf-8")
+    assert after == before.replace(
+        with_quotes(QUOTE_OLD), with_quotes(QUOTE_NEW)
+    )
+
+
+TWICE = (
+    "def first():\n"
+    '    """Bir verir."""\n'
+    "    return 1\n"
+    "\n"
+    "\n"
+    "def second():\n"
+    '    """Bir verir."""\n'
+    "    return 1\n"
+)
+
+
+def test_quote_slip_at_two_places_is_refused(repo):
+    (repo / "library/twice.py").write_text(TWICE, encoding="utf-8")
+    patch = proposal(
+        file="library/twice.py",
+        old='    """Bir verir."\n    return 1',
+        new='    """Bir verir."\n    return 2',
+    )
+    with pytest.raises(PatchError, match="bulunamadı"):
+        apply_patch(repo, patch)
+
+
+def test_other_differences_are_not_tolerated(repo):
+    # Son satır komşu fonksiyondaki gibi: += yerine -=
+    old = QUOTE_OLD.replace("+= 1", "-= 1")
+    with pytest.raises(PatchError, match="bulunamadı"):
+        apply_patch(repo, stock_patch(old=old))
+
+
+def test_ambiguous_quote_fix_is_refused(repo):
+    # Aynı satır dosyada bir tırnaklı, bir tırnaksız geçiyor;
+    # model ikisini de tırnaksız yazmış.
+    (repo / "library/pair.py").write_text(
+        'print("a")\nprint(a)\nb = 1\n', encoding="utf-8"
+    )
+    patch = proposal(
+        file="library/pair.py",
+        old="print(a)\nprint(a)\nb = 1",
+        new="print(a)\nprint(a)\nb = 2",
+    )
+    with pytest.raises(PatchError, match="bulunamadı"):
+        apply_patch(repo, patch)
