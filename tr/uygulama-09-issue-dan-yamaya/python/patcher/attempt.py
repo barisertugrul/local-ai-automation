@@ -30,6 +30,7 @@ from patcher.model import (
 )
 from patcher.patch import (
     INDENT,
+    QUOTES,
     PatchError,
     PatchProposal,
     apply_patch,
@@ -88,7 +89,7 @@ class Attempt:
     free_gb_before: float | None = None
     free_gb_after: float | None = None
     model_gb: float | None = None
-    match: str | None = None  # patch.EXACT ya da patch.INDENT
+    match: str | None = None  # patch.EXACT, INDENT ya da QUOTES
 
 
 @dataclass
@@ -379,6 +380,8 @@ def _describe(attempt: Attempt) -> str:
         times += f", boş bellek {attempt.free_gb_after:.1f} GB"
     if attempt.match == INDENT:
         times += ", girinti düzeltildi"
+    if attempt.match == QUOTES:
+        times += ", tırnak düzeltildi"
     line = f"Deneme {attempt.number}: {attempt.outcome} ({times})"
     # Test çıktısı uzundur; çalıştırma hatasını main() yazar.
     quiet = (TESTS_FAILED, RUNNER_ERROR)

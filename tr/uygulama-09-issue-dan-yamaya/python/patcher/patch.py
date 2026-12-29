@@ -9,6 +9,12 @@ bozar ya da boş satırları atlar. Eski metin birebir bulunamazsa
 yalnızca boş olmayan satırlar, baştaki ve sondaki boşluklar yok
 sayılarak bir kez daha aranır. Tek bir eşleşme varsa yeni metin
 dosyadaki girintiye göre yerleştirilir.
+
+Modeller belge metnini kapatan üç tırnağı da eksik
+kopyalayabiliyor. Eski metin yine bulunamazsa satırlar çift
+tırnaklar da yok sayılarak aranır. Tek bir eşleşme varsa
+tırnağı bozuk satırlar dosyadaki hâliyle yazılır ve öneri öyle
+uygulanır.
 """
 
 import difflib
@@ -21,6 +27,7 @@ ALLOWED_SUFFIXES = (".py",)
 
 EXACT = "exact"    # eski metin birebir bulundu
 INDENT = "indent"  # girinti yok sayılarak bulundu
+QUOTES = "quotes"  # çift tırnaklar da yok sayılarak bulundu
 
 
 class PatchError(Exception):
@@ -42,7 +49,7 @@ class PatchProposal:
 @dataclass
 class Applied:
     diff: str
-    match: str  # EXACT ya da INDENT
+    match: str  # EXACT, INDENT ya da QUOTES
 
 
 def copy_repo(repo: Path, target: Path) -> Path:
@@ -111,6 +118,11 @@ def replace_once(
         == wanted
     ]
     if not hits:
+        fixed = restore_quotes(text, proposal)
+        if fixed is not None:
+            # Eski metin artık dosyadaki satırlarla aynıdır;
+            # öneri ilk iki düzeyle uygulanır.
+            return replace_once(text, fixed)[0], QUOTES
         raise PatchError(
             f"Eski metin {proposal.file} içinde bulunamadı. "
             "Metni dosyadaki gibi, girintisiyle birlikte "
@@ -154,6 +166,42 @@ def reindent(
     return result
 
 
+def restore_quotes(
+    text: str, proposal: PatchProposal
+) -> PatchProposal | None:
+    """Tırnağı bozuk satırları dosyadaki hâliyle yazar.
+
+    Eski metnin satırları dosyada çift tırnaklar yok sayılarak
+    aranır. Tek bir yer uyuyorsa tırnağı farklı satırlar, eski
+    ve yeni metinde dosyadaki hâliyle değiştirilir. Böyle bir
+    yer yoksa ya da birden çoksa None verir.
+    """
+    lines = _stripped(text)
+    wanted = _stripped(proposal.old)
+    size = len(wanted)
+    bare = [_bare(line) for line in wanted]
+    hits = [
+        k for k in range(len(lines) - size + 1)
+        if [_bare(x) for x in lines[k:k + size]] == bare
+    ]
+    if len(hits) != 1:
+        return None
+    found = lines[hits[0]:hits[0] + size]
+    fixes = {
+        bad: good for bad, good in zip(wanted, found)
+        if bad != good
+    }
+    if [fixes.get(line, line) for line in wanted] != found:
+        # Aynı satır dosyada iki farklı satıra denk geliyor.
+        return None
+    return PatchProposal(
+        proposal.file,
+        _rewrite(proposal.old, fixes),
+        _rewrite(proposal.new, fixes),
+        proposal.reason,
+    )
+
+
 def apply_patch(repo: Path, proposal: PatchProposal) -> Applied:
     """Öneriyi depoya uygular, farkı ve eşleşme türünü verir.
 
@@ -190,6 +238,20 @@ def _cuts_line(text: str, proposal: PatchProposal) -> bool:
 
 def _stripped(text: str) -> list[str]:
     return [line.strip() for line in _content(text.split("\n"))]
+
+
+def _bare(line: str) -> str:
+    """Satırı çift tırnakları olmadan verir."""
+    return line.replace('"', "")
+
+
+def _rewrite(text: str, fixes: dict[str, str]) -> str:
+    """Düzeltmesi olan satırları, girintisini koruyarak yazar."""
+    return "\n".join(
+        _indent(line) + fixes[line.strip()]
+        if line.strip() in fixes else line
+        for line in text.split("\n")
+    )
 
 
 def _indent(line: str) -> str:
