@@ -62,7 +62,7 @@ def test_valid_reply_becomes_proposal_with_metrics():
     assert reply.load_seconds == 0.5
     body = seen["body"]
     assert body["stream"] is False
-    assert body["think"] is True
+    assert body["think"] is False
     assert body["format"]["required"] == [
         "file", "old", "new", "reason"
     ]
@@ -75,7 +75,7 @@ def test_valid_reply_becomes_proposal_with_metrics():
     assert reply.cut_off is False
 
 
-def test_thinking_off_is_sent_to_ollama():
+def test_thinking_on_is_sent_to_ollama():
     seen = {}
 
     def handler(request):
@@ -84,10 +84,10 @@ def test_thinking_off_is_sent_to_ollama():
             200, json=ollama_reply(json.dumps(GOOD))
         )
 
-    settings = Settings(model="deneme:1b", think=False)
+    settings = Settings(model="deneme:1b", think=True)
     chat(fake_ollama(handler), settings, MESSAGES)
 
-    assert seen["body"]["think"] is False
+    assert seen["body"]["think"] is True
 
 
 @pytest.mark.parametrize("done_reason, cut_off", [
@@ -180,7 +180,7 @@ def test_bad_integer_is_reported(tmp_path, name, value):
     ("true", "false", False),
     ("false", "true", True),
     ("true", "False", False),
-    ("false", "", False),  # boş değişken dosyadaki ayarı bırakır
+    ("true", "", True),  # boş değişken dosyadaki ayarı bırakır
 ])
 def test_environment_overrides_thinking(
     tmp_path, in_file, value, expected
@@ -211,7 +211,7 @@ def test_unknown_setting_is_reported(tmp_path):
         load_settings(path, {})
 
 
-def test_settings_file_keeps_thinking_on():
+def test_settings_file_keeps_thinking_off():
     settings = load_settings(env={})
-    assert settings.think is True
+    assert settings.think is False
     assert settings.num_ctx == 8192

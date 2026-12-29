@@ -31,7 +31,7 @@ class Settings:
     model: str
     ollama_url: str = "http://localhost:11434"
     num_ctx: int = 8192
-    think: bool = True
+    think: bool = False
     temperature: float = 0.6
     top_p: float = 0.95
     top_k: int = 20
