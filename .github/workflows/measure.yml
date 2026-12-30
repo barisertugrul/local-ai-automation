@@ -15,7 +15,7 @@ on:
     inputs:
       models:
         description: 'Modeller (JSON listesi)'
-        default: '["qwen3.5:2b"]'
+        default: '["qwen3.5:4b"]'
         required: true
       issues:
         description: 'Issue numaraları (boşlukla)'
