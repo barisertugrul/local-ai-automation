@@ -5,9 +5,10 @@ gerekçesi gösterilir; onay gelirse yama yeni bir dala commit
 edilir. Uzak depoya hiçbir şey gönderilmez.
 
 Commit, deponun geçici bir çalışma kopyasında (git worktree)
-yapılır. Çalışma klasörünüz ve bulunduğunuz dal değişmez. Onay
-verilmezse ya da bir adım başarısız olursa geriye yeni bir dal
-ya da değişmiş bir dosya kalmaz.
+yapılır; dal en son, commit hazır olunca oluşturulur. Çalışma
+klasörünüz ve bulunduğunuz dal değişmez. Onay verilmezse ya da
+bir adım başarısız olursa geriye yeni bir dal ya da değişmiş
+bir dosya kalmaz.
 """
 
 import os
@@ -126,43 +127,40 @@ def commit_patch(
 ) -> str:
     """Yamayı yeni dala commit eder, kısa commit kimliğini verir.
 
-    Dal geçici bir çalışma kopyasında açılır; yama orada
-    uygulanır ve commit edilir. Oluşan fark test edilen farkla
-    aynı değilse commit yapılmaz. Bir adım başarısız olursa dal
-    silinir.
+    Yama geçici bir çalışma kopyasında, hiçbir dala bağlı
+    olmadan uygulanır ve commit edilir. Oluşan fark test edilen
+    farkla aynı değilse commit yapılmaz. Dal en son adımda, hazır
+    commit'i gösterecek biçimde oluşturulur. O ana kadar depoda
+    görünen hiçbir şey değişmez; bir adım başarısız olursa geri
+    alınacak bir şey de olmaz.
     """
-    if _branch_exists(target.root, target.branch):
-        raise ApprovalError(_exists(target.branch))
     with tempfile.TemporaryDirectory(
         ignore_cleanup_errors=True
     ) as tmp:
         # Kısaltılmış yol adları (RUNNER~1) açılır: git yolu tam
         # hâliyle saklar, kaldırırken aynı yol verilmelidir.
         tree = Path(tmp).resolve() / "tree"
-        done = False
         try:
-            _add_tree(target, tree)
+            _add_tree(target.root, tree)
             commit = _commit_in(
                 tree, target, proposal, tested_diff, message
             )
-            done = True
+            _create_branch(tree, target.branch)
         finally:
             _remove_tree(target.root, tree)
-            if not done:
-                _delete_branch(target.root, target.branch)
     return commit
 
 
-def _add_tree(target: Target, tree: Path) -> None:
-    """Yeni dalı, son commit'ten geçici bir kopyada açar."""
+def _add_tree(root: Path, tree: Path) -> None:
+    """Son commit'i, dala bağlı olmayan bir kopyada açar."""
     try:
         _git(
-            target.root, "worktree", "add", "--quiet",
-            "-b", target.branch, str(tree), "HEAD",
+            root, "worktree", "add", "--quiet", "--detach",
+            str(tree), "HEAD",
         )
     except GitError as error:
         raise ApprovalError(
-            f"{target.branch} dalı açılamadı:\n{error}"
+            f"Geçici çalışma kopyası açılamadı:\n{error}"
         ) from None
 
 
@@ -194,6 +192,22 @@ def _commit_in(
         ) from None
 
 
+def _create_branch(tree: Path, branch: str) -> None:
+    """Dalı, geçici kopyadaki yeni commit'te oluşturur.
+
+    git var olan bir dalın üzerine yazmaz: aynı adla bir dal
+    bu arada açıldıysa o dal olduğu gibi kalır.
+    """
+    try:
+        _git(tree, "branch", branch, "HEAD")
+    except GitError as error:
+        if _branch_exists(tree, branch):
+            raise ApprovalError(_exists(branch)) from None
+        raise ApprovalError(
+            f"{branch} dalı oluşturulamadı:\n{error}"
+        ) from None
+
+
 def _remove_tree(root: Path, tree: Path) -> None:
     """Geçici kopyayı kaldırır; kaldıramazsa hata vermez."""
     try:
@@ -201,11 +215,6 @@ def _remove_tree(root: Path, tree: Path) -> None:
     except (GitError, ApprovalError):
         shutil.rmtree(tree, ignore_errors=True)
         _quiet(root, "worktree", "prune")
-
-
-def _delete_branch(root: Path, branch: str) -> None:
-    """Yarım kalan dalı siler."""
-    _quiet(root, "branch", "-D", branch)
 
 
 def _branch_exists(root: Path, branch: str) -> bool:

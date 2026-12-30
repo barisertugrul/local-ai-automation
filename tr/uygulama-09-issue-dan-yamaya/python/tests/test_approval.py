@@ -335,8 +335,28 @@ def test_branch_that_appeared_meanwhile_is_kept(book, tmp_path):
     # Model çalışırken aynı adla bir dal açıldı.
     git(book.root, "branch", BRANCH)
     before = state(book)
+    tip = git(book.root, "rev-parse", BRANCH)
 
     with pytest.raises(approval.ApprovalError, match="zaten var"):
+        approval.commit_patch(target, FIX, diff, "Deneme")
+
+    assert state(book) == before
+    # Dal silinmedi, başka bir commit'e de taşınmadı.
+    assert git(book.root, "rev-parse", BRANCH) == tip
+
+
+def test_branch_that_cannot_be_created_is_reported(
+    book, tmp_path
+):
+    diff = loop_diff(book.project, tmp_path)
+    target = approval.prepare(book.project, 1)
+    # git, içinde boşluk olan bir dal adını kabul etmez.
+    target.branch = "patch/issue 01"
+    before = state(book)
+
+    with pytest.raises(
+        approval.ApprovalError, match="oluşturulamadı"
+    ):
         approval.commit_patch(target, FIX, diff, "Deneme")
 
     assert state(book) == before
