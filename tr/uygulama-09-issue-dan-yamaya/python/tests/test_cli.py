@@ -233,6 +233,23 @@ def test_existing_branch_stops_before_the_model(book, capsys):
     assert f"{BRANCH} dalı zaten var" in capsys.readouterr().out
 
 
+def test_missing_git_identity_stops_before_the_model(
+    book, monkeypatch, capsys
+):
+    # git, adı boş bir kimlikle commit yapmaz.
+    monkeypatch.delenv("GIT_COMMITTER_NAME", raising=False)
+    git(book.root, "config", "user.name", "")
+    ollama = FakeOllama(SOLUTION)
+
+    code = run(book, ollama)
+
+    assert code == 2
+    assert ollama.calls == 0
+    out = capsys.readouterr().out
+    assert "tanımlı değil" in out
+    assert "git config --global user.name" in out
+
+
 def test_missing_issue_file_stops_before_the_model(book, capsys):
     ollama = FakeOllama(SOLUTION)
     missing = book.root / "issue-99.md"
@@ -263,11 +280,16 @@ def test_docker_is_checked_before_the_model(
 def test_failed_commit_is_reported_and_leaves_no_branch(
     book, monkeypatch, capsys
 ):
-    answer(monkeypatch, "e")
-    # git, adı boş bir yazarla commit yapmaz.
     monkeypatch.delenv("GIT_AUTHOR_NAME", raising=False)
     monkeypatch.delenv("GIT_COMMITTER_NAME", raising=False)
-    git(book.root, "config", "user.name", "")
+
+    def read(prompt):
+        # Ön koşullar tutuyordu; kimlik, soru sorulurken
+        # bozuldu. git, adı boş bir yazarla commit yapmaz.
+        git(book.root, "config", "user.name", "")
+        return "e"
+
+    monkeypatch.setattr("builtins.input", read)
     before = state(book)
 
     code = run(book, FakeOllama(SOLUTION))

@@ -184,6 +184,19 @@ def test_prepare_rejects_an_existing_branch(book):
         approval.prepare(book.project, 1)
 
 
+def test_prepare_rejects_a_missing_git_identity(
+    book, monkeypatch
+):
+    # git, adı boş bir kimlikle commit yapmaz.
+    monkeypatch.delenv("GIT_COMMITTER_NAME", raising=False)
+    git(book.root, "config", "user.name", "")
+
+    with pytest.raises(
+        approval.ApprovalError, match="tanımlı değil"
+    ):
+        approval.prepare(book.project, 1)
+
+
 def test_prepare_ignores_variables_that_redirect_git(
     book, tmp_path, monkeypatch
 ):

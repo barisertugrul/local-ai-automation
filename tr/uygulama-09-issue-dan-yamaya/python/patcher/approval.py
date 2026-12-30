@@ -27,6 +27,12 @@ QUESTION = "Bu yama yeni bir dala commit edilsin mi? [e/H] "
 # Bu değişkenler git'i başka bir depoya yönlendirir. Depo
 # yalnızca verilen klasörden bulunmalıdır.
 REDIRECTS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+NO_IDENTITY = (
+    "Git'te adınız ya da e-posta adresiniz tanımlı değil; "
+    "commit için ikisi de gerekir. Tanımlamak için:\n"
+    '  git config --global user.name "Adınız Soyadınız"\n'
+    '  git config --global user.email "adresiniz@example.com"'
+)
 
 
 class ApprovalError(Exception):
@@ -94,6 +100,11 @@ def prepare(repo: Path, issue: int) -> Target:
             "commit'in üzerine yapılır; ikisi aynı olmalı. "
             "Değişiklikleri commit edin ya da geri alın."
         )
+    try:
+        # git, commit'te isteyeceği kimliği burada da arar.
+        _git(repo, "var", "GIT_COMMITTER_IDENT")
+    except GitError:
+        raise ApprovalError(NO_IDENTITY) from None
     branch = branch_name(issue)
     if _branch_exists(root, branch):
         raise ApprovalError(_exists(branch))
